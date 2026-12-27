@@ -101,3 +101,8 @@ def test_word_inspect(capsys):
     data = invoke(capsys, "inspect", "document", EXAMPLES / "title.docx")
     assert data["sections"] and "ambiguities" in data
     assert invoke(capsys, "inspect", "styles", EXAMPLES / "department.dotx")[0]["properties"] is not None
+
+
+def test_format_comparison(capsys):
+    template = EXAMPLES / "title.docx"
+    assert invoke(capsys, "compare", template, template)["equal"]

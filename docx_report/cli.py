@@ -45,6 +45,9 @@ def parser():
     schema = cmds.add_parser("schema", help="вывести JSON Schema для YAML и JSON")
     schema.add_argument("kind", choices=["config", "report"])
     schema.add_argument("-o", "--output", type=Path, help="новый файл .json для редактора")
+    compare = cmds.add_parser("compare", help="сравнить оформление двух DOCX")
+    compare.add_argument("before", type=Path)
+    compare.add_argument("after", type=Path)
     styles = cmds.add_parser("styles", help="показать имена и ID стилей в DOTX или DOCX")
     styles.add_argument("template", type=Path)
     for name, help_text in [
@@ -119,6 +122,9 @@ def _execute(args):
             write_config(data, args.output)
             return _emit(args, {"path": args.output.absolute()}, args.output.absolute())
         return _emit(args, data)
+    if args.action == "compare":
+        from .inspect_word import compare
+        return _emit(args, compare(args.before, args.after))
     if args.action == "styles":
         with ZipFile(args.template) as archive:
             root = parse_xml(archive.read("word/styles.xml"))
