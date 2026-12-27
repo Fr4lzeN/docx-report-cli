@@ -124,6 +124,9 @@ def _heading(doc, block, target, flow=None):
 def _paragraph(doc, text, by_id, role="p"):
     if role in HEADING_ROLES:
         raise ValueError(f"Для заголовка используйте блок {role} вместо p.style: {role}")
+    if role in {"toc_title", "toc1", "toc2", "toc3"}:
+        raise ValueError(f"Роль {role} зарезервирована для содержания. "
+                         "Для p.style выберите p или свою роль из styles.overrides")
     name = role_style(role)
     if role == "table" or name not in doc.styles:
         raise ValueError(f"Неизвестная роль абзаца {role!r}. Объявите её в styles.overrides")

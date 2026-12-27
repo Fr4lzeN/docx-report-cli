@@ -7,7 +7,7 @@ from docx.enum.section import WD_ORIENT
 
 from docx_report.config import Settings
 from docx_report.environment import soffice
-from docx_report.render import compose, publish
+from docx_report.render import _word, compose, publish
 from docx_report.spec import load_spec
 
 
@@ -61,3 +61,21 @@ def test_explicit_section_satisfies_the_following_heading_break(tmp_path, render
     if render:
         _, count, pages = publish(doc, entries, tmp_path / "section.docx", True, "libreoffice", False)
         assert count == 4 and pages == [3, 4]
+
+
+@pytest.mark.parametrize("role", ["toc_title", "toc1", "toc2", "toc3"])
+def test_toc_roles_are_reserved_before_word_starts(tmp_path, role):
+    with pytest.raises(ValueError, match=rf"{role}.*p\.style"):
+        report(tmp_path, {"p": {"style": role, "text": "Not a page number"}})
+
+
+def test_body_can_reuse_toc_typography_without_corrupting_word_page_readback(tmp_path, monkeypatch):
+    doc, entries = report(tmp_path, {"p": {"style": "note", "text": "Not a page number"}},
+                          overrides={"note": {"based_on": "toc1"}})
+    for page, (_, element) in enumerate(entries, start=3):
+        element.text = str(page)
+    path = tmp_path / "updated.docx"
+    doc.save(path)
+    # Simulate the saved result of updating the page numbers without launching Word.
+    monkeypatch.setattr("docx_report.render._call", lambda command: None)
+    assert _word(path, entries) == [3, 4]
