@@ -130,3 +130,14 @@ def test_bibliography_uses_bookmarks_and_can_follow_conclusion(tmp_path):
     assert "Список литературы" in [p.text.split("\t")[0] for p in doc.paragraphs if p.style.name == "toc 1"]
     with pytest.raises(ValueError, match="Повтор id"):
         make_report(tmp_path, "Текст", {"bibliography": {"items": [sources[0]] * 2}})
+
+
+def test_standalone_citations_resolve_only_bibliographic_sources(tmp_path):
+    cite = {"citation": {"id": "book"}}
+    bib = {"bibliography": {"items": [{"id": "book", "text": "Руководство"}]}}
+    doc = make_report(tmp_path, "Цитата", cite, cite, bib)
+    references = [p for p in doc.paragraphs if p.text == "[1]"]
+    assert len(references) == 2
+    assert all("REF mgsource1" in p._p.xml for p in references)
+    with pytest.raises(ValueError, match="citation"):
+        make_report(tmp_path, cite, {"equation": {"id": "book", "text": "y=1"}})

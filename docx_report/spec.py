@@ -26,6 +26,7 @@ class Loader(yaml.SafeLoader):
 
 
 _BLOCKS = {
+    "citation": {"id"},
     "bibliography": {"title", "items"},
     "code": {"text", "language"},
     "list": {"items", "ordered", "start"},
@@ -152,6 +153,10 @@ def _block(entry, base):
         data["id"] = _identifier(data["id"])
     if kind == "bibliography":
         return _bibliography(data)
+    if kind == "citation":
+        if "id" not in data:
+            raise ValueError("Для citation укажите id источника")
+        return dict(type=kind, source=data["id"])
     if not isinstance(data.get("mention", True), bool):
         raise ValueError("Для mention задайте true или false")
     if kind == "equation" and "latex" in data:
@@ -268,6 +273,7 @@ def load_spec(path: Path, profiles: dict) -> dict:
         raise ValueError("В blocks нужен список блоков")
     blocks, ids, refs = [], set(), set()
     sources = set()
+    citations = set()
     level = 0
     conclusion = False
     for i, entry in enumerate(item["blocks"], 1):
@@ -298,6 +304,9 @@ def load_spec(path: Path, profiles: dict) -> dict:
                     level = new
             if i == 1 and kind != "h1":
                 raise ValueError("Начните с h1")
+            if kind == "citation":
+                citations.add(block["source"])
+                block = {"type": "p", "text": "[{{" + block["source"] + "}}]"}
             if "id" in block:
                 if block["id"] in ids:
                     raise ValueError(f"Повтор id {block['id']}")
@@ -313,6 +322,8 @@ def load_spec(path: Path, profiles: dict) -> dict:
             raise ValueError(f"Блок {i}. {exc}") from exc
     if blocks[-1]["type"].startswith("h") or blocks[-1]["type"] == "conclusion":
         raise ValueError("Последний раздел пуст")
+    if citations - sources:
+        raise ValueError(f"Нет источников bibliography для citation {', '.join(sorted(citations - sources))}")
     if refs - ids:
         raise ValueError(f"Нет блоков для ссылок {', '.join(sorted(refs - ids))}")
     return dict(profile_name=key, profile=profiles[key], number=number, title=title,
