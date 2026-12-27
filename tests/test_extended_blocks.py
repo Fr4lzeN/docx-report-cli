@@ -47,3 +47,13 @@ def test_native_lists_restart_and_bullets(tmp_path):
     assert root.xpath(f'w:abstractNum[@w:abstractNumId="{definitions[4]}"]/w:lvl/w:numFmt/@w:val') == ["bullet"]
     with pytest.raises(ValueError, match="start"):
         make_report(tmp_path, {"list": {"items": ["Тест"], "start": 0}})
+
+
+def test_code_keeps_whitespace_and_literal_markers(tmp_path):
+    source = "    if a < b:\r\n\tprint('{{name}}')\r\n"
+    doc = make_report(tmp_path, {"code": {"language": "Python", "text": source}})
+    p = doc.paragraphs[-1]
+    assert p.text == "Python\n    if a < b:\n\tprint('{{name}}')\n"
+    assert p.runs[-1].font.name == "Courier New"
+    with pytest.raises(ValueError, match="text"):
+        make_report(tmp_path, {"code": "   "})

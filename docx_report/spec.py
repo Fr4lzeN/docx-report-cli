@@ -26,6 +26,7 @@ class Loader(yaml.SafeLoader):
 
 
 _BLOCKS = {
+    "code": {"text", "language"},
     "list": {"items", "ordered", "start"},
     "heading": {"level", "text"},
     "h1": {"text"}, "h2": {"text"}, "h3": {"text"}, "p": {"text", "style"},
@@ -70,6 +71,13 @@ def _block(entry, base):
         data["id"] = data["id"].strip()
     if not isinstance(data.get("mention", True), bool):
         raise ValueError("Для mention задайте true или false")
+    if kind == "code":
+        source = data.get("text")
+        # Validate controls like text(), but keep indentation and final newlines.
+        text(source.replace("\r\n", "\n") if isinstance(source, str) else source, "text")
+        if "language" in data:
+            data["language"] = text(data["language"], "language")
+        return {"type": kind, **data, "text": source.replace("\r\n", "\n")}
     if kind == "list":
         items = data.get("items")
         if not isinstance(items, list) or not items:

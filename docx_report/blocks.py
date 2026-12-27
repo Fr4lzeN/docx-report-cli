@@ -135,6 +135,17 @@ def _paragraph(doc, text, by_id, role="p"):
     return p
 
 
+def _code(doc, block):
+    p = doc.add_paragraph(style="3_обычный")
+    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p.paragraph_format.first_line_indent = Pt(0)
+    if block.get("language"):
+        p.add_run(block["language"] + "\n").bold = True
+    run = p.add_run(block["text"])
+    run.font.name = "Courier New"
+    run.font.size = Pt(10)
+
+
 def _list(doc, block):
     root = doc.part.numbering_part.element
     ident = max(map(int, root.xpath("./w:abstractNum/@w:abstractNumId")), default=-1) + 1
@@ -334,6 +345,8 @@ def render_blocks(doc: Document, blocks: list[dict], base: Path, *,
             _heading(doc, block, targets[i], flow)
         elif kind == "list":
             _list(doc, block)
+        elif kind == "code":
+            _code(doc, block)
         elif kind == "p":
             p = _paragraph(doc, block["text"], by_id, block.get("style", "p"))
             if i + 1 < len(blocks) and blocks[i + 1]["type"] == "equation":
