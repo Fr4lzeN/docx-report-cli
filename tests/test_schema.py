@@ -31,3 +31,20 @@ def test_report_shapes():
     validate.validate(data)
     for wrong in [{"year": "2024"}, {"number": "№1"}, {"blocks": [{"h11": "title"}]}]:
         assert not validate.is_valid(data | wrong)
+
+
+@pytest.mark.parametrize("ext", [".yaml", ".json"])
+def test_editor_bindings(tmp_path, ext):
+    config, spec = [str(tmp_path / (kind + ext)) for kind in ("config", "report")]
+    for kind, path in [("config", config), ("report", spec)]:
+        schema_file = tmp_path / (kind + ".schema.json")
+        assert main(["schema", kind, "-o", str(schema_file)]) == 0
+        assert main(["schema", kind, "-o", str(schema_file)]) == 2
+        args = (["config", "init", path] if kind == "config" else
+                ["--config", config, "init", path, "--profile", "lab", "--number", "1", "--title", "A"])
+        assert main([*args, "--schema", schema_file.name]) == 0
+        raw = Path(path).read_text(encoding="utf-8")
+        assert schema_file.name in raw
+        validator = Draft202012Validator(json.loads(schema_file.read_text(encoding="utf-8")))
+        validator.validate(yaml.safe_load(raw))
+    assert main(["--config", config, "check", spec]) == 0

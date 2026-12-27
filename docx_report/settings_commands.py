@@ -6,13 +6,19 @@ import yaml
 from .config import Settings
 
 
-def write_config(data, path):
+def write_config(data, path, schema=None):
     if path.suffix.lower() not in {".yaml", ".yml", ".json"}:
         raise ValueError("Укажите расширение .yaml, .yml или .json")
+    if schema and (not schema.strip() or len(schema.splitlines()) != 1 or "\n" in schema or "\r" in schema):
+        raise ValueError("Укажите ссылку на схему в одну строку")
     if path.suffix.lower() == ".json":
+        if schema:
+            data = {"$schema": schema, **data}
         text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
     else:
         text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+        if schema:
+            text = f"# yaml-language-server: $schema={schema}\n" + text
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as file:
         file.write(text)
@@ -32,6 +38,7 @@ def register(commands):
     init = actions.add_parser("init", help="сохранить минимальную конфигурацию")
     init.add_argument("path", nargs="?", type=Path, default=Path("config.yaml"))
     init.add_argument("--profile", default="lab")
+    init.add_argument("--schema", help="ссылка на JSON Schema относительно файла")
 
 
 def execute(args):
@@ -54,7 +61,7 @@ def execute(args):
             "defaults": {"institution": "Университет", "department": "Кафедра",
                          "student": "Анна Тестова", "group": "А-01", "city": "Казань"},
             "profiles": {args.profile: {"discipline": "Оптика", "teacher": "П. А. Тестов"}},
-        }, args.path)
+        }, args.path, args.schema)
 
 
 def migrate_config(source, output):

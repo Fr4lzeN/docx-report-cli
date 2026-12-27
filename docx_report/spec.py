@@ -287,6 +287,8 @@ def load_spec(path: Path, profiles: dict) -> dict:
     item = yaml.load(path.read_text(encoding="utf-8-sig"), Loader=Loader)
     if not isinstance(item, dict):
         raise ValueError("Нужен объект с полями profile, number, title и blocks")
+    if "$schema" in item:
+        text(item.pop("$schema"), "$schema")
     extra = set(item) - {"profile", "number", "title", "year", "blocks", "fields"}
     if extra:
         raise ValueError(f"Неизвестные поля — {', '.join(sorted(extra))}")

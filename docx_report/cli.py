@@ -44,11 +44,12 @@ def parser():
     inspect.add_argument("path", type=Path)
     schema = cmds.add_parser("schema", help="вывести JSON Schema для YAML и JSON")
     schema.add_argument("kind", choices=["config", "report"])
+    schema.add_argument("-o", "--output", type=Path, help="новый файл .json для редактора")
     styles = cmds.add_parser("styles", help="показать имена и ID стилей в DOTX или DOCX")
     styles.add_argument("template", type=Path)
     for name, help_text in [
         ("profiles", "показать реестр титульников"),
-        ("init", "создать заготовку YAML"),
+        ("init", "создать заготовку YAML или JSON"),
         ("check", "проверить блоки, ссылки, стили и файлы без открытия Word"),
         ("build", "собрать DOCX с оглавлением и при необходимости PDF"),
     ]:
@@ -61,6 +62,7 @@ def parser():
             sub.add_argument("--profile", required=True, help="код из profiles")
             sub.add_argument("--number", required=True, help="номер работы без знака №")
             sub.add_argument("--title", required=True, help="тема работы")
+            sub.add_argument("--schema", help="ссылка на JSON Schema относительно файла")
         if name in {"build", "check"}:
             sub.add_argument("--styles", type=Path, help="путь к DOTX или DOCX")
             sub.add_argument("--style-map", type=Path, help="имена стилей по ролям в YAML/JSON")
@@ -84,11 +86,8 @@ def _init(args, profiles):
         path = Path(temp) / "draft.yaml"
         path.write_text(content, encoding="utf-8")
         load_spec(path, profiles)
-    if args.input.suffix.lower() not in {".yaml", ".yml"}:
-        raise ValueError("Для заготовки укажите расширение .yaml или .yml")
-    args.input.parent.mkdir(parents=True, exist_ok=True)
-    with args.input.open("x", encoding="utf-8") as file:
-        file.write(content)
+    from .settings_commands import write_config
+    write_config(draft, args.input, args.schema)
     _emit(args, {"path": args.input.absolute()}, args.input.absolute())
 
 
@@ -110,7 +109,14 @@ def _execute(args):
         return _emit(args, inspect_cover(args.path))
     if args.action == "schema":
         from .schema import schema
-        return _emit(args, schema(args.kind))
+        data = schema(args.kind)
+        if args.output:
+            if args.output.suffix.lower() != ".json":
+                raise ValueError("Для схемы укажите расширение .json")
+            from .settings_commands import write_config
+            write_config(data, args.output)
+            return _emit(args, {"path": args.output.absolute()}, args.output.absolute())
+        return _emit(args, data)
     if args.action == "styles":
         with ZipFile(args.template) as archive:
             root = parse_xml(archive.read("word/styles.xml"))

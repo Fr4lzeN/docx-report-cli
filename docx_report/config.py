@@ -46,6 +46,9 @@ class Settings:
         self.path = _config_path(path)
         root = self.path.parent if self.path else Path.cwd()
         raw = mapping_file(self.path) if self.path else {}
+        if "$schema" in raw:
+            from .spec import text
+            text(raw.pop("$schema"), "$schema")
         self.data = raw
         self.version = raw.get("version", 1)
         if type(self.version) is not int or self.version != 1:

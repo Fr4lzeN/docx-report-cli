@@ -116,5 +116,6 @@ def report_schema():
 
 
 def schema(kind):
-    return {"$schema": DRAFT, "title": f"docx-report {kind}",
-            **{"config": config_schema, "report": report_schema}[kind]()}
+    data = {"config": config_schema, "report": report_schema}[kind]()
+    data["properties"]["$schema"] = TEXT
+    return {"$schema": DRAFT, "title": f"docx-report {kind}", **data}
