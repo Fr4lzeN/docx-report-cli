@@ -1,5 +1,5 @@
 include README*.md
 recursive-include tests *.py *.json *.png
-recursive-include evals *.md *.py *.json
+recursive-include evals *.md *.py *.json *.txt
 recursive-include skills/docx-report *.md *.yaml *.json
 global-exclude .DS_Store *.pyc
