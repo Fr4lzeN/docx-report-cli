@@ -48,3 +48,12 @@ def test_editor_bindings(tmp_path, ext):
         validator = Draft202012Validator(json.loads(schema_file.read_text(encoding="utf-8")))
         validator.validate(yaml.safe_load(raw))
     assert main(["--config", config, "check", spec]) == 0
+
+
+@pytest.mark.parametrize("value,valid", [
+    ("Автор %s", True), ("№[%s]", True), ("{student}", False), ("%s\n%s", False)
+])
+def test_cover_replacement_requires_one_slot(value, valid):
+    rule = {"find": "Автор А", "replace": value}
+    data = {"covers": {"title": {"fields": {"student": rule}}}}
+    assert Draft202012Validator(schema("config")).is_valid(data) == valid

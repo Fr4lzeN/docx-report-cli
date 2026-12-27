@@ -42,8 +42,12 @@ def config_schema():
                                 "reviewer_label", "city", "discipline")}
     profile = obj({**fields, "theme": TEXT, "cover": TEXT}, extra=VALUE)
     options = dict(required=BOOL, default=VALUE, separator=STRING)
+    replacement = {
+        "type": "string", "pattern": r"%s", "not": {"pattern": r"%s[\s\S]*%s"},
+        "description": "Укажите ровно одну метку %s или [%s], например «Автор %s».",
+    }
     marker = either(TEXT, obj(dict(pattern=TEXT, **options)),
-                    obj(dict(find=TEXT, replace=TEXT, **options), "find", "replace"))
+                    obj(dict(find=TEXT, replace=replacement, **options), "find", "replace"))
     override = obj(dict(based_on=TEXT, font=TEXT, size=POS, bold=BOOL, italic=BOOL,
                         underline=BOOL, all_caps=BOOL, color=TEXT,
                         align=enum("left", "right", "center", "justify"),
