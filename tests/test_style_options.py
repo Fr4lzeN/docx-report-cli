@@ -84,3 +84,16 @@ def test_yaml_overrides_after_import(tmp_path):
 def test_bad_override(tmp_path, prop, value):
     with pytest.raises(ValueError, match="styles.overrides.p"):
         build(tmp_path, styles={"overrides": {"p": {prop: value}}})
+
+
+def test_native_style_inheritance(tmp_path):
+    doc = build(tmp_path, styles={"overrides": {"cell": {"based_on": "p"}, "p": {"italic": True}}})
+    assert doc.styles["Содержание таблицы"].base_style.font.italic
+
+
+@pytest.mark.parametrize("role,base", [
+    ("h1", "toc_title"), ("p", "p"), ("p", "table"), ("h1", "missing"),
+])
+def test_invalid_or_cyclic_parent(tmp_path, role, base):
+    with pytest.raises(ValueError, match="based_on"):
+        build(tmp_path, styles={"overrides": {role: {"based_on": base}}})

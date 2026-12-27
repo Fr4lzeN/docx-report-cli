@@ -63,12 +63,29 @@ def _set_option(style, key, value):
 def apply_overrides(doc, overrides):
     if not isinstance(overrides, dict):
         raise ValueError("styles.overrides должен содержать словарь ролей")
+    linked = {}
     for role, options in overrides.items():
         if role not in STYLE_NAMES or not isinstance(options, dict):
             raise ValueError(f"Укажите роль и параметры в styles.overrides.{role}")
         style = doc.styles[STYLE_NAMES[role]]
         for key, value in options.items():
+            if key == "based_on":
+                if not isinstance(value, str) or value not in STYLE_NAMES:
+                    raise ValueError(f"Неизвестная роль {value!r} в styles.overrides.{role}.based_on")
+                parent = doc.styles[STYLE_NAMES[value]]
+                if parent.type != style.type:
+                    raise ValueError(f"Разные типы у ролей {role} и {value} в based_on")
+                style.base_style = parent
+                linked[role] = style
+                continue
             try:
                 _set_option(style, key, value)
             except ValueError as exc:
                 raise ValueError(f"styles.overrides.{role}. {exc}") from exc
+    for role, style in linked.items():
+        seen = set()
+        while style is not None:
+            if style.style_id in seen:
+                raise ValueError(f"Цикл наследования в styles.overrides.{role}.based_on")
+            seen.add(style.style_id)
+            style = style.base_style
