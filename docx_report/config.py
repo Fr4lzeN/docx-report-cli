@@ -50,8 +50,14 @@ class Settings:
         self.version = raw.get("version", 1)
         if type(self.version) is not int or self.version != 1:
             raise ValueError(f"Неизвестная версия конфигурации {self.version!r}. Поддерживается version: 1")
-        _only(raw, ("version", "profiles", "registry", "themes", "covers", "engine", "defaults"),
+        _only(raw, ("version", "profiles", "registry", "themes", "covers", "engine", "defaults", "styles"),
               "Конфигурация")
+        style = raw.get("styles", {})
+        _only(style, ("source", "map"), "styles")
+        if "map" in style and (not isinstance(style["map"], dict) or not style["map"]):
+            raise ValueError("styles.map должен быть непустым словарём")
+        self.style_source = _path(root, style["source"]) if "source" in style else BUILTIN
+        self.style_map = style.get("map")
         self.engine = raw.get("engine", "auto")
         if self.engine not in ("auto", "libreoffice", "word"):
             raise ValueError("engine должен быть auto, libreoffice или word")
@@ -121,6 +127,9 @@ class Settings:
             if not isinstance(chosen, str) or chosen not in group:
                 raise ValueError(f"Не найден {key} с именем {chosen}")
             return group[chosen]
-        styles, mapping = resolve(theme, "theme", self.themes)
+        if theme is None and not self.defaults.get("theme"):
+            styles, mapping = self.style_source, self.style_map
+        else:
+            styles, mapping = resolve(theme, "theme", self.themes)
         template, patterns = resolve(cover, "cover", self.covers)
         return dict(styles=styles, mapping=mapping, cover=template, patterns=patterns)
