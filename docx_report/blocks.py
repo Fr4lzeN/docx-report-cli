@@ -387,6 +387,8 @@ def render_blocks(doc: Document, blocks: list[dict], base: Path, *,
             _list(doc, block)
         elif kind == "code":
             _code(doc, block)
+        elif kind == "page_break":
+            doc.add_page_break()
         elif kind == "source":
             p = doc.add_paragraph(style="3_обычный")
             targets[i].sequence(p, "source")

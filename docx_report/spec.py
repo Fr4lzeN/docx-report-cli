@@ -26,6 +26,7 @@ class Loader(yaml.SafeLoader):
 
 
 _BLOCKS = {
+    "page_break": set(),
     "appendix": {"text"},
     "citation": {"id"},
     "bibliography": {"title", "items"},
@@ -142,9 +143,13 @@ def _block(entry, base):
         raise ValueError("Укажите тип блока одним ключом")
     if not isinstance(kind, str) or kind not in _BLOCKS:
         raise ValueError(f"Неизвестный тип блока {kind!r}. Доступны {', '.join(_BLOCKS)}")
+    if kind == "page_break" and set(data) == {"text"} and data["text"] is True:
+        data.clear()
     extra = set(data) - _BLOCKS[kind]
     if extra:
         raise ValueError(f"Лишние поля у {kind} — {', '.join(sorted(extra))}")
+    if kind == "page_break":
+        return {"type": kind}
     if kind == "heading":
         level = data.pop("level", None)
         if type(level) is not int or not 1 <= level <= 9:
@@ -281,6 +286,8 @@ def load_spec(path: Path, profiles: dict) -> dict:
         try:
             block = _block(entry, path.parent)
             kind = block["type"]
+            if kind == "page_break" and blocks and blocks[-1]["type"] == "page_break":
+                raise ValueError("Повтор page_break создаст пустую страницу")
             if kind in _HEADINGS and blocks and blocks[-1]["type"] in _HEADINGS:
                 previous = blocks[-1]["type"]
                 if not previous.startswith("h") or _HEADINGS[kind] <= _HEADINGS[previous]:
@@ -321,6 +328,8 @@ def load_spec(path: Path, profiles: dict) -> dict:
             blocks.extend(items)
         except ValueError as exc:
             raise ValueError(f"Блок {i}. {exc}") from exc
+    if blocks[-1]["type"] == "page_break":
+        raise ValueError("После page_break нужен блок с содержимым")
     if blocks[-1]["type"] in _HEADINGS:
         raise ValueError("Последний раздел пуст")
     if citations - sources:

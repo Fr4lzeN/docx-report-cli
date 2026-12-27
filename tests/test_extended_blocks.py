@@ -154,3 +154,12 @@ def test_appendices_follow_the_conclusion_and_appear_in_contents(tmp_path):
         make_report(tmp_path, "Текст", a, b, "Данные")
     with pytest.raises(ValueError, match="пуст"):
         make_report(tmp_path, "Текст", a)
+
+
+def test_page_break_is_a_native_page_boundary(tmp_path):
+    doc = make_report(tmp_path, "До", {"page_break": True}, "После")
+    assert doc.paragraphs[-2]._p.xpath('./w:r/w:br[@w:type="page"]')
+    with pytest.raises(ValueError, match="page_break"):
+        make_report(tmp_path, "Текст", {"page_break": {}})
+    with pytest.raises(ValueError, match="page_break"):
+        make_report(tmp_path, "Текст", {"page_break": True}, {"type": "page_break"}, "Еще")
