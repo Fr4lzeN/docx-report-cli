@@ -1,0 +1,28 @@
+name: Test reports
+on: [push, pull_request]
+permissions:
+  contents: read
+
+env:
+  DOCX_REPORT_CONFIG: "-"
+  PYTHONUTF8: "1"
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+        python: ["3.11", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install ".[test]"
+      - run: python -m pytest -q
+      - run: docx-report --version
+      - run: docx-report doctor
+      - run: docx-report examples init demo
+      - run: docx-report --config demo/university.yaml check demo/integrator.yaml
