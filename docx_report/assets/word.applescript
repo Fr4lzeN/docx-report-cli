@@ -1,6 +1,7 @@
 on run argv
     set docPath to item 1 of argv
     set pdfTarget to item 2 of argv
+    set includeContents to ((item 3 of argv) is "toc")
     set fileRef to POSIX file docPath as alias
     set hfsPath to fileRef as text
     with timeout of 90 seconds
@@ -12,7 +13,7 @@ on run argv
                 if (full name of dd as text) is hfsPath then
                     try
                         repaginate dd
-                        update page numbers (table of contents 1 of dd)
+                        if includeContents then update page numbers (table of contents 1 of dd)
                         repaginate dd
                         save dd
                         save as dd file name pdfTarget file format format PDF add to recent files false

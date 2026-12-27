@@ -116,3 +116,28 @@ def test_heading_break_rules_and_continuous_page_numbers(tmp_path):
 def test_invalid_break(tmp_path):
     with pytest.raises(ValueError, match="breaks.h1"):
         report(tmp_path, layout={"breaks": {"h1": "unexpected"}})
+
+
+def test_toc_depth_preserves_original_bookmarks(tmp_path):
+    doc, entries = report(tmp_path, toc={"title": "План", "depth": 1},
+                          blocks=[{"h1": "A"}, {"h2": "B"}, "step", {"h1": "C"}, "step"])
+    assert entries.title == "План"
+    assert entries.indexes == [0, 2]
+    assert entries.total == 3
+    assert doc.element.xpath("//w:hyperlink/@w:anchor") == ["mgh1", "mgh3"]
+    assert doc.element.xpath("//w:instrText[contains(text(), 'TOC')]/text()")[0].strip().endswith(
+        '"Заголовок 1,1"')
+    assert [p.text for p in doc.paragraphs if p.style.name == "toc 1"] == ["1. A\t–", "2. C\t–"]
+
+
+def test_disable_toc(tmp_path):
+    doc, entries = report(tmp_path, toc={"enabled": False})
+    assert not entries
+    assert not doc.element.xpath("//w:instrText[contains(text(), 'TOC')]")
+    assert "Содержание" not in [p.text for p in doc.paragraphs]
+
+
+@pytest.mark.parametrize("options", [{"enabled": 1}, {"depth": 10}, {"title": ""}, {"bad": "x"}])
+def test_invalid_toc(tmp_path, options):
+    with pytest.raises(ValueError, match="toc"):
+        report(tmp_path, toc=options)

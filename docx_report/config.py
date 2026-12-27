@@ -50,8 +50,12 @@ class Settings:
         self.version = raw.get("version", 1)
         if type(self.version) is not int or self.version != 1:
             raise ValueError(f"Неизвестная версия конфигурации {self.version!r}. Поддерживается version: 1")
-        _only(raw, ("version", "profiles", "registry", "themes", "covers", "engine", "defaults", "styles", "layout"),
+        _only(raw, ("version", "profiles", "registry", "themes", "covers", "engine", "defaults",
+                    "styles", "layout", "toc"),
               "Конфигурация")
+        self.toc = raw.get("toc", {})
+        if not isinstance(self.toc, dict):
+            raise ValueError("toc должен содержать словарь")
         self.layout = raw.get("layout", {})
         if not isinstance(self.layout, dict):
             raise ValueError("layout должен содержать словарь")
@@ -142,6 +146,7 @@ class Settings:
         else:
             styles, mapping = resolve(theme, "theme", self.themes)
         template, patterns = resolve(cover, "cover", self.covers)
-        return dict(styles=styles, mapping=mapping, cover=template, patterns=patterns, layout=self.layout,
+        return dict(styles=styles, mapping=mapping, cover=template, patterns=patterns,
+                    layout=self.layout, toc=self.toc,
                     style_mode=self.style_options[theme].get("mode", "merge"),
                     overrides=self.style_options[theme].get("overrides", {}))
