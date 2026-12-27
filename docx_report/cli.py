@@ -1,5 +1,6 @@
 """Build a university report from a YAML or JSON outline."""
 import argparse
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -16,8 +17,16 @@ from .render import compose, publish
 from .spec import load_spec
 
 
+def _emit(args, data, message=None):
+    if args.json or message is None:
+        print(json.dumps(data, ensure_ascii=False, default=str, indent=2))
+    else:
+        print(message)
+
+
 def parser():
     cli = argparse.ArgumentParser(prog="docx-report", description="Сборка отчёта Word по блокам")
+    cli.add_argument("--json", action="store_true", help="вывод JSON для автоматизации")
     cli.add_argument("--version", action="version", version="%(prog)s 0.1.0")
     cli.add_argument("--config", help="файл YAML/JSON, дефис отключает личные настройки")
     cmds = cli.add_subparsers(dest="action", required=True)
@@ -66,7 +75,7 @@ def _init(args, profiles):
     args.input.parent.mkdir(parents=True, exist_ok=True)
     with args.input.open("x", encoding="utf-8") as file:
         file.write(content)
-    print(args.input.absolute())
+    _emit(args, {"path": args.input.absolute()}, args.input.absolute())
 
 
 def _execute(args):
@@ -75,15 +84,18 @@ def _execute(args):
             root = parse_xml(archive.read("word/styles.xml"))
             if not hasattr(root, "style_lst"):
                 raise ValueError("Шаблон не содержит списка стилей")
-            for style in root.style_lst:
-                if style.name_val:
-                    print(f"{style.styleId}\t{style.name_val}")
+            rows = [{"id": s.styleId, "name": s.name_val, "type": s.get(
+                "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}type")}
+                    for s in root.style_lst if s.name_val]
+            _emit(args, rows, "\n".join(f"{r['id']}\t{r['name']}" for r in rows))
         return
     settings = Settings(args.config, args.registry)
     profiles = settings.profiles
     if args.action == "profiles":
-        for key, profile in profiles.items():
-            print(f"{key:14} {profile['discipline']} — {profile['teacher']}")
+        rows = {k: {field: profile.get(field, "") for field in ("discipline", "teacher")}
+                for k, profile in profiles.items()}
+        _emit(args, rows, "\n".join(
+            f"{k:14} {v['discipline']} — {v['teacher']}" for k, v in rows.items()))
         return
     if args.action == "init":
         _init(args, profiles)
@@ -97,7 +109,8 @@ def _execute(args):
         templates["mapping"] = mapping_file(args.style_map)
     doc, entries = compose(spec, args.input.parent, **templates)
     if args.action == "check":
-        print(f"Проверено блоков {len(spec['blocks'])}, заголовков {len(entries)}")
+        _emit(args, {"blocks": len(spec["blocks"]), "headings": len(entries)},
+              f"Проверено блоков {len(spec['blocks'])}, заголовков {len(entries)}")
         return
     dest = args.output or args.input.with_suffix(".docx")
     inputs = [args.input, settings.path, settings.registry, args.style_map,
@@ -105,19 +118,26 @@ def _execute(args):
     if dest.resolve() in (p.resolve() for p in inputs if p):
         raise ValueError("Путь к отчёту совпадает с исходным файлом")
     engine, total, pages = publish(doc, entries, dest, args.pdf, args.engine or settings.engine, args.force)
-    print(f"{engine} · страниц {total} · содержание обновлено · разделов {len(pages)}")
-    print(dest.absolute())
+    paths = {"docx": dest.absolute()}
     if args.pdf:
-        print(dest.with_suffix(".pdf").absolute())
+        paths["pdf"] = dest.with_suffix(".pdf").absolute()
+    _emit(args, dict(engine=engine, pages=total, sections=pages, **paths),
+          f"{engine} · страниц {total} · разделов {len(pages)}\n" +
+          "\n".join(map(str, paths.values())))
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "--json" in argv:
+        argv.remove("--json")
+        argv.insert(0, "--json")
     args = parser().parse_args(argv)
     try:
         _execute(args)
     except (OSError, ValueError, KeyError, BadZipFile, XMLSyntaxError, yaml.YAMLError,
             PdfReadError, subprocess.TimeoutExpired) as exc:
-        print(f"Ошибка. {exc}", file=sys.stderr)
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False) if args.json
+              else f"Ошибка. {exc}", file=sys.stderr)
         return 2
     return 0
 

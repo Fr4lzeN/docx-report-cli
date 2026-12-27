@@ -1,0 +1,19 @@
+from pathlib import Path
+import json
+
+from docx_report.cli import main
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+
+
+def invoke(capsys, *args, status=0):
+    assert main(["--config", "-", *map(str, args), "--json"]) == status
+    result = capsys.readouterr()
+    return json.loads(result.err if status else result.out)
+
+
+def test_json(capsys, tmp_path):
+    assert "navigation" in invoke(capsys, "profiles")
+    assert invoke(capsys, "styles", EXAMPLES / "department.dotx")[0]["name"]
+    assert invoke(capsys, "check", EXAMPLES / "integrator.yaml")["blocks"] == 14
+    assert "error" in invoke(capsys, "check", tmp_path / "missing", status=2)
