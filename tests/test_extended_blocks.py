@@ -163,3 +163,23 @@ def test_page_break_is_a_native_page_boundary(tmp_path):
         make_report(tmp_path, "Текст", {"page_break": {}})
     with pytest.raises(ValueError, match="page_break"):
         make_report(tmp_path, "Текст", {"page_break": True}, {"type": "page_break"}, "Еще")
+
+
+def test_include_uses_source_relative_paths_and_document_wide_ids(tmp_path):
+    folder = tmp_path / "chapters"
+    folder.mkdir()
+    (folder / "figure.png").write_bytes((Path(__file__).resolve().parents[1] / "examples/scope.png").read_bytes())
+    (folder / "intro.yaml").write_text("blocks:\n- h2: График\n- include: part.json\n", encoding="utf-8")
+    part = folder / "part.json"
+    part.write_text(json.dumps([{"figure": {"path": "figure.png", "id": "plot", "caption": "Рост"}}]))
+    include = {"include": "chapters/intro.yaml"}
+    doc = make_report(tmp_path, "На рисунке {{plot}}.", include)
+    assert len(doc.inline_shapes) == 1
+    assert "На рисунке 1." in [p.text for p in doc.paragraphs]
+    with pytest.raises(ValueError, match="Повтор id"):
+        make_report(tmp_path, include, include)
+    part.write_text(json.dumps([{"type": "include", "path": "intro.yaml"}]))
+    with pytest.raises(ValueError, match="Цикл include"):
+        make_report(tmp_path, include)
+    with pytest.raises(ValueError, match="missing.yaml"):
+        make_report(tmp_path, {"include": {"path": "missing.yaml"}})

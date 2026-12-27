@@ -26,6 +26,7 @@ class Loader(yaml.SafeLoader):
 
 
 _BLOCKS = {
+    "include": {"path"},
     "page_break": set(),
     "appendix": {"text"},
     "citation": {"id"},
@@ -138,7 +139,8 @@ def _block(entry, base):
         kind = data.pop("type")
     elif len(data) == 1:
         kind, payload = data.popitem()
-        data = payload.copy() if isinstance(payload, dict) else {"text": payload}
+        field = "path" if kind == "include" else "text"
+        data = payload.copy() if isinstance(payload, dict) else {field: payload}
     else:
         raise ValueError("Укажите тип блока одним ключом")
     if not isinstance(kind, str) or kind not in _BLOCKS:
@@ -148,6 +150,8 @@ def _block(entry, base):
     extra = set(data) - _BLOCKS[kind]
     if extra:
         raise ValueError(f"Лишние поля у {kind} — {', '.join(sorted(extra))}")
+    if kind == "include":
+        return dict(type=kind, path=text(data.get("path"), "path"))
     if kind == "page_break":
         return {"type": kind}
     if kind == "heading":
@@ -245,6 +249,37 @@ def _block(entry, base):
     return {"type": kind, **data}
 
 
+def _expand(entries, path, ancestors=()):
+    """Keep local paths and block numbers in errors while sharing one reference scope."""
+    location = path.resolve()
+    if location in ancestors:
+        raise ValueError("Цикл include. " + " → ".join(p.name for p in (*ancestors, location)))
+    if len(ancestors) >= 64:
+        raise ValueError("Слишком глубокая вложенность include (максимум 64 файла)")
+    for i, entry in enumerate(entries, 1):
+        try:
+            block = _block(entry, path.parent)
+            if block["type"] == "include":
+                source = path.parent / block["path"]
+                if source.suffix.lower() not in (".yaml", ".yml", ".json"):
+                    raise ValueError("Для include укажите файл YAML или JSON")
+                nested = yaml.load(source.read_text(encoding="utf-8-sig"), Loader=Loader)
+                if isinstance(nested, dict) and set(nested) == {"blocks"}:
+                    nested = nested["blocks"]
+                if not isinstance(nested, list) or not nested:
+                    raise ValueError(f"{source}. Для include нужен непустой список блоков")
+                yield from _expand(nested, source, (*ancestors, location))
+            else:
+                if ancestors and block["type"] == "figure":
+                    if "path" in block:
+                        block["path"] = str(path.parent.absolute() / block["path"])
+                    if "images" in block:
+                        block["images"] = [str(path.parent.absolute() / p) for p in block["images"]]
+                yield block
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            raise ValueError(f"{path.name}. Блок {i}. {exc}") from exc
+
+
 def load_spec(path: Path, profiles: dict) -> dict:
     item = yaml.load(path.read_text(encoding="utf-8-sig"), Loader=Loader)
     if not isinstance(item, dict):
@@ -282,9 +317,8 @@ def load_spec(path: Path, profiles: dict) -> dict:
     citations = set()
     level = 0
     conclusion = False
-    for i, entry in enumerate(item["blocks"], 1):
+    for i, block in enumerate(_expand(item["blocks"], path), 1):
         try:
-            block = _block(entry, path.parent)
             kind = block["type"]
             if kind == "page_break" and blocks and blocks[-1]["type"] == "page_break":
                 raise ValueError("Повтор page_break создаст пустую страницу")
