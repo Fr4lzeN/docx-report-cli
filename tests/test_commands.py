@@ -137,3 +137,21 @@ def test_style_preview(tmp_path, capsys, monkeypatch):
     result = invoke(capsys, "preview", "--config", cfg, "-o", tmp_path / "sample.docx")
     assert result["pdf"].endswith("sample.pdf")
     invoke(capsys, "preview", "--profile", "unknown", status=2)
+
+
+def test_force_cannot_replace_other_profiles_or_file_aliases(tmp_path, capsys, monkeypatch):
+    from shutil import copyfile
+    def fail(*args):
+        raise AssertionError("would overwrite a template")
+    monkeypatch.setattr("docx_report.cli.publish", fail)
+    cfg = tmp_path / "cfg.yaml"
+    cfg.write_text("covers: {unused: {file: old.docx}}", encoding="utf-8")
+    template = tmp_path / "old.docx"
+    copyfile(EXAMPLES / "title.docx", template)
+    alias = tmp_path / "alias.docx"
+    alias.hardlink_to(template)
+    for target in [template, alias, tmp_path / "OLD.docx"]:
+        if target.exists():
+            result = invoke(capsys, "build", EXAMPLES / "integrator.yaml", "--config",
+                            cfg, "--force", "-o", target, status=2)
+            assert "исходным файлом" in result["error"]

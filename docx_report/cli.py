@@ -194,9 +194,19 @@ def _execute(args):
         return
     dest = args.output or args.input.with_suffix(".docx")
     inputs = [args.input, settings.path, settings.registry, args.style_map,
-              templates["styles"], templates["cover"]]
-    if dest.resolve() in (p.resolve() for p in inputs if p):
-        raise ValueError("Путь к отчёту совпадает с исходным файлом")
+              settings.style_source, templates["styles"], templates["cover"]]
+    for group in (settings.themes, settings.covers):
+        inputs.extend(path for path, _ in group.values())
+    for block in spec["blocks"]:
+        if block["type"] == "figure":
+            paths = [block["path"]] if "path" in block else block.get("images", [])
+            inputs.extend(args.input.parent / path for path in paths)
+    targets = [dest, dest.with_suffix(".pdf")] if args.pdf else [dest]
+    for target in targets:
+        for source in filter(None, inputs):
+            if (target.resolve() == source.resolve() or
+                    (target.exists() and source.exists() and target.samefile(source))):
+                raise ValueError("Путь к отчёту совпадает с исходным файлом")
     engine, total, pages = publish(doc, entries, dest, args.pdf, args.engine or settings.engine, args.force)
     paths = {"docx": dest.absolute()}
     if args.pdf:
