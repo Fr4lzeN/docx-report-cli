@@ -9,6 +9,7 @@ from docx.shared import Cm, Pt, RGBColor
 from .mapping import STYLE_NAMES
 
 
+HEADING_ROLES = {"h1", "h2", "h3"}
 _ALIGN = {"left": WD_ALIGN_PARAGRAPH.LEFT, "right": WD_ALIGN_PARAGRAPH.RIGHT,
           "center": WD_ALIGN_PARAGRAPH.CENTER, "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}
 _LENGTHS = {
@@ -94,6 +95,13 @@ def apply_overrides(doc, overrides, roles):
                 if parent.type != style.type:
                     raise ValueError(f"Разные типы у ролей {role} и {value} в based_on")
                 style.base_style = parent
+                if value in HEADING_ROLES and role not in HEADING_ROLES:
+                    # Descendants may reuse heading typography without becoming PDF bookmarks.
+                    props = style.element.get_or_add_pPr()
+                    props.get_or_add_outlineLvl().val = 9
+                    props.get_or_add_numPr().get_or_add_numId().val = 0
+                    if "page_break_before" not in options:
+                        style.paragraph_format.page_break_before = False
                 linked[role] = style
                 continue
             try:

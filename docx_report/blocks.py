@@ -15,7 +15,7 @@ from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Cm, Emu, Pt, Twips
 
-from .style_options import role_style
+from .style_options import HEADING_ROLES, role_style
 from .captions import caption_formats
 from .charts import insert_chart
 from .layout import add_section
@@ -122,6 +122,8 @@ def _heading(doc, block, target, flow=None):
 
 
 def _paragraph(doc, text, by_id, role="p"):
+    if role in HEADING_ROLES:
+        raise ValueError(f"Для заголовка используйте блок {role} вместо p.style: {role}")
     name = role_style(role)
     if role == "table" or name not in doc.styles:
         raise ValueError(f"Неизвестная роль абзаца {role!r}. Объявите её в styles.overrides")
