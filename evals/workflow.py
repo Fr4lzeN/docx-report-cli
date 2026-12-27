@@ -1,6 +1,7 @@
 """Create an isolated exercise using the target CLI and synthetic inputs."""
 import argparse
 from pathlib import Path
+import shlex
 import shutil
 import sys
 
@@ -9,7 +10,9 @@ from docx import Document
 
 def prepare(dest, command, sample):
     dest.mkdir(parents=True)
-    (dest / "python").symlink_to(sys.executable)
+    python = dest / "python"
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
     shutil.copyfile(sample, dest / "sample.docx")
     doc = Document()
     p = doc.add_paragraph("Автор: Старый ")
