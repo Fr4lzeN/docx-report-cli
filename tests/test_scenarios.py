@@ -198,3 +198,20 @@ def test_06_same_report_accepts_independent_university_policies(cli, tmp_path):
         assert doc.paragraphs[-1].style.font.size == Pt(font)
         assert doc.sections[-1].left_margin.cm == pytest.approx(margin, abs=0.01)
         assert task.read_bytes() == original
+
+
+@pytest.mark.parametrize("typo,correct", [("profiels", "profiles"), ("themse", "themes")])
+def test_08_invalid_config_provides_enough_context_to_repair(cli, tmp_path, typo, correct):
+    config = tmp_path / "course.yaml"
+    cli("config", "init", config)
+    setup = read(config)
+    setup[typo] = setup.pop(correct, {})
+    save(config, setup)
+    original = config.read_bytes()
+    error = cli("config", "validate", config, status=2)
+    assert typo in error and correct in error
+    assert config.read_bytes() == original
+    setup[correct] = setup.pop(typo)
+    save(config, setup)
+    assert cli("config", "validate", config)["valid"]
+    assert cli("--config", config, "check", report(tmp_path / "outline.yaml"))["headings"] == 1
