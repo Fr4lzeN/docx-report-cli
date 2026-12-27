@@ -178,3 +178,23 @@ def test_05_custom_fields_keep_defaults_and_formatted_values(cli, tmp_path, fiel
     assert cli("config", "validate", config)["valid"]
     task = report(tmp_path / "task.yaml", fields=fields)
     assert materialize(cli, config, task).paragraphs[0].text == expected
+
+def test_06_same_report_accepts_independent_university_policies(cli, tmp_path):
+    task = report(tmp_path / "task.yaml")
+    original = task.read_bytes()
+    for name, font, margin in [("Университет А", 13, 3.2), ("Университет Б", 15, 2.4)]:
+        path = tmp_path / name
+        path.mkdir()
+        template = Document()
+        template.add_paragraph(name + " • {title}")
+        template.save(path / "cover.docx")
+        config = cover_profile(path, {})
+        settings = read(config)
+        settings.update(styles={"overrides": {"p": {"size": font}}},
+                        layout={"margins_cm": {"left": margin}})
+        save(config, settings)
+        doc = materialize(cli, config, task)
+        assert doc.paragraphs[0].text == name + " • Свет"
+        assert doc.paragraphs[-1].style.font.size == Pt(font)
+        assert doc.sections[-1].left_margin.cm == pytest.approx(margin, abs=0.01)
+        assert task.read_bytes() == original
