@@ -44,3 +44,32 @@ def test_invalid_profile_value(tmp_path, value):
 def test_undeclared_profile_keys_catch_typos(tmp_path):
     with pytest.raises(ValueError, match="varaint"):
         setup_cover(tmp_path, "{variant}", {"variant": "{variant}"}, {"varaint": 5})
+
+
+def test_required_and_optional_rules(tmp_path):
+    rules = {
+        "variant": {"pattern": "№[%s]", "required": True},
+        "course": {"required": False},
+        "room": {"required": False},
+    }
+    settings = setup_cover(tmp_path, "№[%s] / {course}", rules)
+    with pytest.raises(ValueError, match="обязательное.*variant"):
+        fill(settings)
+    settings.profiles["lab"]["variant"] = "04"
+    assert fill(settings) == "№04 / "
+    settings.profiles["lab"]["course"] = "III"
+    assert fill(settings) == "№04 / III"
+
+
+def test_explicit_student_required_instead_of_builtin_fallback(tmp_path):
+    with pytest.raises(ValueError, match="student"):
+        fill(setup_cover(tmp_path, "{student}", {"student": {"required": True}}))
+
+
+@pytest.mark.parametrize("rule", [
+    {"required": "false"}, {"pattern": "%s", "find": "A", "replace": "%s"},
+    {"required": True, "unknown": True}, {"find": "A"}, {"pattern": "%s %s"},
+])
+def test_bad_rule_reported_while_reading_config(tmp_path, rule):
+    with pytest.raises(ValueError, match="variant"):
+        setup_cover(tmp_path, "{variant}", {"variant": rule})

@@ -4,7 +4,8 @@ from pathlib import Path
 
 import yaml
 
-from .covers import PROFILE_FIELDS, REPORT_FIELDS, _DEFAULTS, field_name, field_value, load_registry
+from .covers import PROFILE_FIELDS, REPORT_FIELDS, _DEFAULTS, field_value, load_registry
+from .placeholders import validate_patterns
 from .spec import Loader
 
 BUILTIN = Path(__file__).with_name("assets") / "cover.docx"
@@ -78,8 +79,9 @@ class Settings:
             raise ValueError("В defaults и profiles нужны словари")
         # A declaration allows a custom key without accepting silent typos in profiles.
         declared = {name for _, rules in self.covers.values() for name in (rules or {})}
-        for name in declared:
-            field_name(name)
+        for _, rules in self.covers.values():
+            if rules is not None:
+                validate_patterns(rules)
         extra = declared - PROFILE_FIELDS - REPORT_FIELDS
         _only(defaults, (*PROFILE_FIELDS, *extra, "theme", "cover"), "defaults")
         for name, value in defaults.items():

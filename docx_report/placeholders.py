@@ -7,6 +7,8 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
+from .covers import field_name
+
 
 _SLOT = re.compile(r"\[%s\]|%s")
 _TEXT = qn("w:t")
@@ -52,6 +54,47 @@ def _rule(key, value, pattern):
     return pattern, start, end, value
 
 
+def _options(key, pattern):
+    required = True
+    if isinstance(pattern, dict):
+        pattern = pattern.copy()
+        required = pattern.pop("required", True)
+        if not isinstance(required, bool):
+            raise ValueError(f"Поле {key}. Для required задайте true или false")
+        if set(pattern) == {"pattern"}:
+            pattern = pattern["pattern"]
+        elif not pattern:
+            pattern = "{" + key + "}"
+        elif set(pattern) != {"find", "replace"}:
+            raise ValueError(f"Поле {key}. Задайте pattern или пару find и replace")
+    return pattern, required
+
+
+def validate_patterns(patterns):
+    """Check declared rules without opening a title or requiring report values."""
+    if not isinstance(patterns, dict):
+        raise ValueError("Для подстановок титула задайте словарь полей")
+    for key, pattern in patterns.items():
+        field_name(key)
+        literal, _ = _options(key, pattern)
+        _rule(key, "", literal)
+
+
+def _rules(values, patterns):
+    validate_patterns(patterns)
+    rules = {}
+    missing = set()
+    for key in dict.fromkeys((*values, *patterns)):
+        pattern, required = _options(key, patterns.get(key, "{" + key + "}"))
+        value = values.get(key)
+        if required and (value is None or not str(value).strip()):
+            raise ValueError(f"Заполните обязательное поле титула {key}")
+        if required and key in patterns:
+            missing.add(key)
+        rules[key] = _rule(key, "" if value is None else str(value), pattern)
+    return rules, missing
+
+
 def _write(node, text):
     # Preserve the surrounding run and its XML siblings, including drawings.
     parts = re.split(r"(\r\n?|\n|\t)", text)
@@ -71,16 +114,7 @@ def fill_cover(doc: Document, values: dict, patterns: dict | None = None) -> Non
     """Resolve all matches on the original text so inserted values are never reparsed."""
     if patterns is None:
         patterns = {}
-    if not isinstance(patterns, dict):
-        raise ValueError("Для подстановок титула задайте словарь полей")
-    for key in patterns:
-        if key not in values:
-            raise ValueError(f"Неизвестное поле титула {key!r}")
-    rules = {
-        key: _rule(key, str(value), patterns.get(key, "{" + key + "}"))
-        for key, value in values.items()
-    }
-    missing = set(patterns)
+    rules, missing = _rules(values, patterns)
     edits = defaultdict(list)
     for nodes in _groups(doc):
         text = "".join(node.text for node in nodes)
