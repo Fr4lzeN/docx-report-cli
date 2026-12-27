@@ -1,5 +1,6 @@
 import json
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from docx import Document
@@ -84,3 +85,16 @@ def test_table_merges_widths_and_header_control(tmp_path):
                 {"merges": [[3, 1, 4, 1]]}, {"merges": [[2, 1, 2, 2], [2, 1, 3, 1]]}]:
         with pytest.raises(ValueError):
             make_report(tmp_path, {"table": table | bad})
+
+
+def test_figure_group_reuses_figure_numbering(tmp_path):
+    image = str(Path(__file__).resolve().parents[1] / "examples/scope.png")
+    group = {"caption": "Две кривые", "id": "graphs", "images": [image, image]}
+    doc = make_report(tmp_path, {"figure": {"path": image, "caption": "Начало"}},
+                      {"figure_group": group}, "См. {{graphs}}.")
+    assert len(doc.inline_shapes) == 3
+    assert doc.paragraphs[-2].text == "Рисунок 2 — Две кривые"
+    assert doc.paragraphs[-1].text == "См. 2."
+    assert doc.inline_shapes[1].width < doc.inline_shapes[0].width
+    with pytest.raises(ValueError, match="Нет изображения"):
+        make_report(tmp_path, {"figure_group": group | {"images": [image, "missing.png"]}})

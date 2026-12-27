@@ -33,6 +33,7 @@ _BLOCKS = {
     "conclusion": {"text"}, "equation": {"text", "latex", "id"},
     "table": {"caption", "headers", "rows", "id", "mention", "widths", "merges", "repeat_header"},
     "figure": {"caption", "path", "width_cm", "id", "mention"},
+    "figure_group": {"caption", "images", "id", "mention"},
 }
 
 
@@ -127,12 +128,20 @@ def _block(entry, base):
         if any("{{" in item or "}}" in item for item in items):
             raise ValueError("Поместите ссылку в текстовый абзац")
         return dict(type=kind, items=items, ordered=ordered, start=start)
-    field = "caption" if kind in {"figure", "table"} else "text"
+    field = "caption" if kind in {"figure", "figure_group", "table"} else "text"
     data[field] = text(data.get(field), field)
     if "style" in data:
         data["style"] = text(data["style"], "style")
     if kind != "p" and ("{{" in data[field] or "}}" in data[field]):
         raise ValueError("Поместите ссылку в текстовый абзац")
+    if kind == "figure_group":
+        images = data.get("images")
+        if not isinstance(images, list) or len(images) < 2:
+            raise ValueError("Для figure_group укажите не менее двух путей images")
+        data["images"] = [_block({"figure": {"path": image, "caption": data["caption"]}},
+                                 base)["path"] for image in images]
+        # Groups and individual pictures use the same reference sequence.
+        return {"type": "figure", **data}
     if kind == "figure":
         data["path"] = text(data.get("path"), "path")
         path = base / data["path"]

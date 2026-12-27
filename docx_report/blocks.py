@@ -195,6 +195,23 @@ def _text_width(section):
     return section.page_width - section.left_margin - section.right_margin
 
 
+def _insert_images(p, block, section, base):
+    images = block.get("images") or [block["path"]]
+    slot = _text_width(section) / len(images)
+    if len(images) > 1:
+        p.paragraph_format.first_line_indent = Pt(0)
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        slot *= 0.96  # Allow for rounding and the paragraph mark.
+    height = section.page_height - section.top_margin - section.bottom_margin - Cm(4)
+    for path in images:
+        picture = p.add_run().add_picture(str(base / path))
+        picture._inline.docPr.set("descr", block["caption"])
+        width = Cm(block["width_cm"]) if "width_cm" in block else picture.width
+        scale = min(width / picture.width, slot / picture.width, height / picture.height)
+        picture.width = Emu(round(picture.width * scale))
+        picture.height = Emu(round(picture.height * scale))
+
+
 def _figure(doc, block, base, target):
     above = target.caption["position"] == "above"
     if above:
@@ -202,15 +219,7 @@ def _figure(doc, block, base, target):
     p = doc.add_paragraph(style="6_рисунок")
     p.paragraph_format.keep_together = True
     p.paragraph_format.keep_with_next = not above
-    picture = p.add_run().add_picture(str(base / block["path"]))
-    picture._inline.docPr.set("descr", block["caption"])
-    section = doc.sections[-1]
-    width = Cm(block["width_cm"]) if "width_cm" in block else picture.width
-    # Leave room for the lead-in, the caption and paragraph spacing on portrait illustrations.
-    height = section.page_height - section.top_margin - section.bottom_margin - Cm(4)
-    scale = min(width / picture.width, _text_width(section) / picture.width, height / picture.height)
-    picture.width = Emu(round(picture.width * scale))
-    picture.height = Emu(round(picture.height * scale))
+    _insert_images(p, block, doc.sections[-1], base)
     if not above:
         _caption(doc, block, target)
 
