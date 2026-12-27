@@ -162,3 +162,19 @@ def test_04_filled_cover_replaces_split_names_and_table_values(cli, tmp_path):
     assert doc.paragraphs[1].text == "Лабораторная №7"
     assert doc.tables[0].cell(0, 0).text == "Проверил А. Б. Образцов"
     assert template.read_bytes() == original
+
+@pytest.mark.parametrize("fields,expected", [
+    ({}, "Физика / II / 7 / 2031"),
+    ({"course": "III", "variant": "07"}, "Физика / III / 07 / 2031"),
+    ({"faculty": "Оптика", "variant": 0}, "Оптика / II / 0 / 2031"),
+])
+def test_05_custom_fields_keep_defaults_and_formatted_values(cli, tmp_path, fields, expected):
+    doc = Document()
+    doc.add_paragraph("{faculty} / {course} / {variant} / {year}")
+    doc.save(tmp_path / "cover.docx")
+    config = cover_profile(tmp_path, {
+        "faculty": {"required": True}, "course": {"default": "II"}, "variant": "{variant}",
+    }, faculty="Физика", variant=7)
+    assert cli("config", "validate", config)["valid"]
+    task = report(tmp_path / "task.yaml", fields=fields)
+    assert materialize(cli, config, task).paragraphs[0].text == expected
