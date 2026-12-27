@@ -60,3 +60,10 @@ jobs:
           pipx install dist/*.whl
           "$PIPX_BIN_DIR/docx-report" examples init demo-px
           "$PIPX_BIN_DIR/docx-report" check --config demo-px/university.yaml demo-px/integrator.yaml
+      - run: python -m pip install uv
+      - name: Install wheel with uv and check its skill
+        run: |
+          export UV_TOOL_BIN_DIR="$RUNNER_TEMP/uv-bin"
+          uv tool install dist/*.whl
+          "$UV_TOOL_BIN_DIR/docx-report" skill install --dest guide
+          "$UV_TOOL_BIN_DIR/docx-report" check --config guide/examples/custom/config.yaml guide/examples/custom/report.yaml
