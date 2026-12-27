@@ -7,11 +7,13 @@ _DEFAULTS = {
         "format": "Рисунок {number} — {caption}",
         "reference": "См. рисунок {number}.",
         "position": "below",
+        "numbering": "continuous",
     },
     "table": {
         "format": "Таблица {number} — {caption}",
         "reference": "См. таблицу {number}.",
         "position": "above",
+        "numbering": "continuous",
     },
 }
 
@@ -37,5 +39,7 @@ def caption_formats(options):
         _validate(rule["reference"], f"captions.{kind}.reference", ["{number}"])
         if rule["position"] not in ("above", "below"):
             raise ValueError(f"В captions.{kind}.position укажите above или below")
+        if rule["numbering"] not in ("chapter", "continuous"):
+            raise ValueError(f"В captions.{kind}.numbering укажите chapter или continuous")
         result[kind] = rule
     return result

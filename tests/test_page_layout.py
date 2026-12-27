@@ -170,3 +170,22 @@ def test_caption_and_reference_formats_preserve_fields(tmp_path):
 def test_invalid_caption(tmp_path, rule):
     with pytest.raises(ValueError, match="captions"):
         report(tmp_path, captions={"figure": rule})
+
+
+def test_chapter_sequences_and_forward_references(tmp_path):
+    final = {"table": {**_TABLE["table"], "id": "final"}}
+    doc, _ = report(tmp_path, captions={"table": {"numbering": "chapter"}},
+                    blocks=[{"h1": "A"}, "См. {{final}}.", _TABLE, _TABLE,
+                            {"h2": "A1"}, "text", {"h1": "B"}, final])
+    assert [p.text for p in doc.paragraphs if p.style.name == "Надпись таблицы"] == [
+        "Таблица 1.1 — Данные", "Таблица 1.2 — Данные", "Таблица 2.1 — Данные"]
+    assert "См. 2.1." in [p.text for p in doc.paragraphs]
+    codes = [s.strip() for s in doc.element.xpath("//w:instrText/text()")]
+    assert codes.count(r"SEQ Table \r 1 \* ARABIC") == 2
+    assert r"REF mgh3 \n \t" in codes
+    assert r"REF mgtable3 \h" in codes
+
+
+def test_invalid_numbering(tmp_path):
+    with pytest.raises(ValueError, match="numbering"):
+        report(tmp_path, captions={"table": {"numbering": "section"}})

@@ -34,6 +34,8 @@ class _Target:
     bookmark_id: int
     number: int
     caption: dict | None = None
+    chapter: int = 0
+    anchor: str = ""
 
     @contextmanager
     def bookmark(self, p):
@@ -43,10 +45,17 @@ class _Target:
 
     def sequence(self, p, kind):
         with self.bookmark(p):
-            _field(p, f"SEQ {_SEQUENCES[kind]} \\* ARABIC", self.number)
+            restart = ""
+            if self.chapter:
+                _field(p, f"REF {self.anchor} \\n \\t", self.chapter)
+                p.add_run(".")
+                if self.number == 1:
+                    restart = " \\r 1"
+            _field(p, f"SEQ {_SEQUENCES[kind]}{restart} \\* ARABIC", self.number)
 
     def reference(self, p):
-        _field(p, f"REF {self.name} \\h", self.number)
+        value = f"{self.chapter}.{self.number}" if self.chapter else self.number
+        _field(p, f"REF {self.name} \\h", value)
 
 
 def _field(p, instruction, number):
@@ -231,6 +240,9 @@ def render_blocks(doc: Document, blocks: list[dict], base: Path, *,
     last_id = max(map(int, doc.element.xpath(".//w:bookmarkStart/@w:id")), default=0)
     counts = Counter()
     rules = caption_formats({} if captions is None else captions)
+    chapter = 0
+    anchor = ""
+    chapter_counts = Counter()
     targets = {}
     by_id = {}
     mentioned = set()
@@ -243,7 +255,18 @@ def render_blocks(doc: Document, blocks: list[dict], base: Path, *,
         group = "h" if kind in _HEADINGS else kind
         counts[group] += 1
         name = f"mg{group}{counts[group]}"
-        targets[i] = _Target(name, last_id + i + 1, counts[group], rules.get(kind))
+        if kind == "h1":
+            chapter += 1
+            chapter_counts.clear()
+            anchor = name
+        rule = rules.get(kind)
+        if rule and rule["numbering"] == "chapter":
+            if not chapter:
+                raise ValueError("Для нумерации по разделам начните с h1")
+            chapter_counts[group] += 1
+            targets[i] = _Target(name, last_id + i + 1, chapter_counts[group], rule, chapter, anchor)
+        else:
+            targets[i] = _Target(name, last_id + i + 1, counts[group], rule)
         if "id" in block:
             by_id[block["id"]] = targets[i]
 
