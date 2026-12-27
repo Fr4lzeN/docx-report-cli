@@ -9,7 +9,9 @@ from docx.shared import Cm
 _PAPER_CM = {"A3": (29.7, 42), "A4": (21, 29.7), "A5": (14.8, 21),
              "Letter": (21.59, 27.94)}
 _ORIENTATION = {"portrait": WD_ORIENT.PORTRAIT, "landscape": WD_ORIENT.LANDSCAPE}
-_OPTIONS = {"paper", "orientation", "margins_cm", "header", "footer"}
+_OPTIONS = {"paper", "orientation", "margins_cm", "header", "footer", "page_numbers"}
+_ALIGN = {"center": WD_ALIGN_PARAGRAPH.CENTER, "left": WD_ALIGN_PARAGRAPH.LEFT,
+          "right": WD_ALIGN_PARAGRAPH.RIGHT}
 
 
 def check_keys(options, supported, label):
@@ -72,20 +74,57 @@ def _write_band(band, text, alignment):
         p.add_run(after)
 
 
+def page_offset(doc):
+    """The first body page physically follows the cover. Its displayed number can differ."""
+    starts = doc.sections[1]._sectPr.xpath("./w:pgNumType/@w:start")
+    return int(starts[0]) - 2 if starts else 0
+
+
+def _number_pages(section, numbers, parts):
+    check_keys(numbers, {"enabled", "start", "position", "align"}, "layout.page_numbers")
+    if "start" in numbers:
+        start = numbers["start"]
+        if type(start) is not int or not 1 <= start <= 32767:
+            raise ValueError("layout.page_numbers.start должен быть целым числом от 1 до 32767")
+        props = section._sectPr
+        node = props.find(qn("w:pgNumType"))
+        if node is None:
+            node = OxmlElement("w:pgNumType")
+            props.insert_element_before(node, "w:cols", "w:titlePg", "w:docGrid")
+        node.set(qn("w:start"), str(start))
+    marker = next((name for name, text in parts.items() if "{page}" in text), None)
+    position = numbers.get("position", marker or "footer")
+    if position not in ("header", "footer"):
+        raise ValueError("Для page_numbers.position задайте header или footer")
+    if type(numbers.get("enabled", True)) is not bool:
+        raise ValueError("Для page_numbers.enabled задайте true или false")
+    if marker and (position != marker or not numbers.get("enabled", True)):
+        raise ValueError("Метка {page} противоречит page_numbers.position или enabled")
+    if numbers.get("align", "center") not in tuple(_ALIGN):
+        raise ValueError("Для page_numbers.align задайте left, center или right")
+    parts.setdefault("footer", "")
+    if not marker and numbers.get("enabled", True):
+        parts[position] = (parts.get(position, "") + " {page}").lstrip()
+
+
 def _bands(doc, section, options):
     parts = {key: options[key] for key in ("header", "footer") if key in options}
-    if not parts:
+    if not parts and "page_numbers" not in options:
         return
     for key, text in parts.items():
         if not isinstance(text, str) or any(t in text.replace("{page}", "") for t in "{}"):
             raise ValueError(f"В layout.{key} допустимы текст и метка {{page}}")
     if sum(s.count("{page}") for s in parts.values()) > 1:
         raise ValueError("Для колонтитулов допустима одна метка {page}")
-    if "{page}" in parts.get("header", ""):
+    if "page_numbers" in options:
+        _number_pages(section, options["page_numbers"], parts)
+    elif "{page}" in parts.get("header", ""):
         parts.setdefault("footer", "")
     section.different_first_page_header_footer = False
     for name, value in parts.items():
         alignment = WD_ALIGN_PARAGRAPH.CENTER
+        if "{page}" in value:
+            alignment = _ALIGN[options.get("page_numbers", {}).get("align", "center")]
         _write_band(getattr(section, name), value, alignment)
         if doc.settings.odd_and_even_pages_header_footer:
             _write_band(getattr(section, "even_page_" + name), value, alignment)

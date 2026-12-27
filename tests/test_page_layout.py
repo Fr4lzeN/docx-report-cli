@@ -2,8 +2,10 @@ import json
 
 import pytest
 from docx.enum.section import WD_ORIENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 from docx_report.config import Settings
+from docx_report.layout import page_offset
 from docx_report.render import compose
 from docx_report.spec import load_spec
 
@@ -74,3 +76,22 @@ def test_custom_bands_are_isolated_from_cover(tmp_path):
 def test_custom_band_validation(tmp_path, layout):
     with pytest.raises(ValueError, match="page"):
         report(tmp_path, layout=layout)
+
+
+def test_numbering_starts_on_first_body_page(tmp_path):
+    doc, _ = report(tmp_path, layout={"page_numbers": {
+        "start": 10, "position": "header", "align": "right"}})
+    body = doc.sections[1]
+    assert page_offset(doc) == 8
+    assert body.header.paragraphs[0].alignment == WD_ALIGN_PARAGRAPH.RIGHT
+    assert body.header._element.xpath(".//w:instrText/text()") == ["PAGE"]
+    assert not body.footer._element.xpath(".//w:instrText")
+    doc, _ = report(tmp_path, layout={"page_numbers": {"enabled": False}})
+    assert not doc.sections[-1].footer._element.xpath(".//w:instrText")
+
+
+@pytest.mark.parametrize("numbers", [{"start": True}, {"position": "left"}, {"align": []},
+                                    {"enabled": "no"}, {"position": "header"}])
+def test_invalid_page_numbers(tmp_path, numbers):
+    with pytest.raises(ValueError, match="page_numbers"):
+        report(tmp_path, layout={"footer": "{page}", "page_numbers": numbers})

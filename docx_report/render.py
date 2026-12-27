@@ -12,7 +12,7 @@ from .blocks import render_blocks
 from .environment import doctor, soffice
 from .config import BUILTIN
 from .covers import make_document
-from .layout import apply_layout
+from .layout import apply_layout, page_offset
 from .mapping import apply_map
 from .style_options import apply_overrides, declare_roles
 from .toc import contents
@@ -76,14 +76,16 @@ def _libreoffice(doc, path, entries):
         if len(headings) != len(entries):
             raise ValueError("LibreOffice не нашёл все разделы в документе")
         stable = True
+        offset = page_offset(doc)
         for (text, element), (label, page) in zip(entries, headings):
             if not " ".join(label.casefold().split()).endswith(" ".join(text.casefold().split())):
                 raise ValueError(f"В PDF не найден заголовок «{text}»")
+            page += offset
             if element.text != str(page):
                 stable = False
                 element.text = str(page)
         if stable:
-            return [n for _, n in headings]
+            return [n + offset for _, n in headings]
         doc.save(path)
     raise ValueError("После трёх пересчётов нумерация страниц продолжает меняться")
 
@@ -116,7 +118,8 @@ def publish(doc, entries, destination, pdf, engine, force):
             pages = _libreoffice(doc, path, entries)
         pdfdoc = PdfReader(path.with_suffix(".pdf"))
         total = len(pdfdoc.pages)
-        if pages[0] < 3 or pages[-1] > total or pages != sorted(pages):
+        offset = page_offset(doc)
+        if pages[0] < 3 + offset or pages[-1] > total + offset or pages != sorted(pages):
             raise ValueError("Номера страниц содержания не согласуются с PDF")
         if "СОДЕРЖАНИЕ" not in "".join(pdfdoc.pages[1].extract_text().upper().split()):
             raise ValueError("Содержание не начинается на второй странице. Проверьте длину титула")
