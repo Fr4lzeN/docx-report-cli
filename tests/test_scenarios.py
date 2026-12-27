@@ -286,3 +286,28 @@ def test_10_long_report_preserves_links_and_cached_page_numbers(cli, tmp_path, r
     if render:
         cached = [p.text.rsplit("\t", 1)[-1] for p in doc.paragraphs if p.style.name == "toc 1"]
         assert cached == list(map(str, pages))
+
+
+@pytest.mark.parametrize("collision", ["docx", "pdf", pytest.param("both", marks=render_only)])
+def test_11_repeat_build_preserves_originals_and_does_not_publish_half_a_pair(cli, tmp_path, collision):
+    template = tmp_path / "cover.docx"
+    doc = Document()
+    doc.add_paragraph("Работа {number}")
+    doc.save(template)
+    config = cover_profile(tmp_path, {})
+    task = report(tmp_path / "task.yaml")
+    command = ("--config", config, "build", task, "--pdf", "--engine", "libreoffice")
+    if collision == "both":
+        cli(*command)
+    else:
+        task.with_suffix("." + collision).write_bytes(b"previous output")
+    originals = {p: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
+    assert "--force" in cli(*command, status=2)
+    assert "исходным файлом" in cli(*command, "-o", template, "--force", status=2)
+    assert {p: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()} == originals
+    if collision == "both":
+        dest = tmp_path / "copy.docx"
+        cli(*command, "-o", dest)
+        assert Document(dest).paragraphs[0].text == "Работа 7"
+        assert PdfReader(dest.with_suffix(".pdf")).pages
+        assert all(p.read_bytes() == contents for p, contents in originals.items())
