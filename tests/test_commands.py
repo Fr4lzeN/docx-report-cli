@@ -33,3 +33,14 @@ def test_example_export(tmp_path, capsys):
     assert main(["--config", result["config"], "check", str(dest / "integrator.yaml")]) == 0
     capsys.readouterr()
     invoke(capsys, "examples", "init", dest, status=2)
+
+
+def test_skill_install(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    result = invoke(capsys, "skill", "install")
+    dest = Path(result["skill"])
+    assert dest == tmp_path / "skills/docx-report"
+    assert (dest / "references/blocks.md").is_file()
+    (dest / "SKILL.md").write_text("local")
+    invoke(capsys, "skill", "install", status=2)
+    assert (dest / "SKILL.md").read_text() == "local"
