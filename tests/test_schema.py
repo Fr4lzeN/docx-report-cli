@@ -1,0 +1,33 @@
+import json
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+import pytest
+import yaml
+
+from docx_report.cli import main
+from docx_report.schema import schema, block_types
+from docx_report.spec import _BLOCKS
+
+EXAMPLES = Path(__file__).parent.parent / "examples"
+
+
+@pytest.mark.parametrize("kind,file", [("config", "university.yaml"), ("report", "integrator.yaml")])
+def test_export(kind, file, capsys):
+    assert main(["schema", kind]) == 0
+    data = json.loads(capsys.readouterr().out)
+    Draft202012Validator.check_schema(data)
+    validate = Draft202012Validator(data)
+    sample = yaml.safe_load((EXAMPLES / file).read_text(encoding="utf-8"))
+    validate.validate(sample)
+    assert not validate.is_valid(dict(sample, typo=True))
+
+
+def test_report_shapes():
+    for key, fields in _BLOCKS.items():
+        assert fields <= set(block_types()[key]["properties"])
+    validate = Draft202012Validator(schema("report"))
+    data = dict(profile="lab", number="1", title="T", blocks=[{"h1": "A"}, "B"])
+    validate.validate(data)
+    for wrong in [{"year": "2024"}, {"number": "№1"}, {"blocks": [{"h11": "title"}]}]:
+        assert not validate.is_valid(data | wrong)

@@ -42,6 +42,8 @@ def parser():
     inspect = cmds.add_parser("inspect", help="прочитать оформление и метки шаблона Word")
     inspect.add_argument("kind", choices=["cover"])
     inspect.add_argument("path", type=Path)
+    schema = cmds.add_parser("schema", help="вывести JSON Schema для YAML и JSON")
+    schema.add_argument("kind", choices=["config", "report"])
     styles = cmds.add_parser("styles", help="показать имена и ID стилей в DOTX или DOCX")
     styles.add_argument("template", type=Path)
     for name, help_text in [
@@ -106,6 +108,9 @@ def _execute(args):
     if args.action == "inspect":
         from .placeholders import inspect_cover
         return _emit(args, inspect_cover(args.path))
+    if args.action == "schema":
+        from .schema import schema
+        return _emit(args, schema(args.kind))
     if args.action == "styles":
         with ZipFile(args.template) as archive:
             root = parse_xml(archive.read("word/styles.xml"))
