@@ -150,7 +150,7 @@ def _heading(style, properties):
     level = properties.get("outline_level")
     if level is not None:
         return level if level <= 9 else None
-    match = re.fullmatch(r"(?:heading|заголовок)\\s*([1-9])\\+?", style, re.I)
+    match = re.fullmatch(r"(?:heading|заголовок)\s*([1-9])\+?", style, re.I)
     return int(match[1]) if match else None
 
 
@@ -180,14 +180,47 @@ def _records(doc, styles):
                    "direct": direct}
 
 
+_CAPTION = re.compile(
+    r"(?P<label>рис(?:унок|\.)|табл(?:ица|\.)|figure|fig\.|table)"
+    r"(?P<space>\s+)(?P<number>\d+(?:\.\d+)*)(?P<separator>\s*[-–—.:]?\s+).+",
+    re.I,
+)
+
+
+def _caption(record, records, index, ambiguities):
+    match = _CAPTION.fullmatch(record["text"])
+    if match is None:
+        return None
+    kind = "table" if match["label"].lower().startswith(("табл", "table")) else "figure"
+    before = index > 0 and records[index - 1]["kind"] == kind
+    after = index + 1 < len(records) and records[index + 1]["kind"] == kind
+    if not (before or after):
+        # A reference in prose is not enough evidence of a caption.
+        return None
+    rule = {"format": match["label"] + match["space"] + "{number}"
+                      + match["separator"] + "{caption}",
+            "numbering": "chapter" if "." in match["number"] else "continuous"}
+    if before and after:
+        ambiguities.append(f"Проверьте положение подписи {kind} между двумя объектами")
+    else:
+        rule["position"] = "below" if before else "above"
+    return kind, rule
+
+
 def _body(records):
     first = next((i for i, record in enumerate(records) if record.get("level")), 0)
     headings, ambiguities = [], []
     counts = defaultdict(Counter)
     direct = defaultdict(list)
-    for record in records[first:]:
+    captions = {}
+    for index, record in enumerate(records[first:], first):
         role, style = record["kind"], record["style"]
-        if level := record.get("level"):
+        if match := _caption(record, records, index, ambiguities):
+            kind, rule = match
+            role = kind + "_caption"
+            if captions.setdefault(kind, rule) != rule:
+                ambiguities.append(f"Разные форматы подписи {kind}. Выбран первый образец")
+        elif level := record.get("level"):
             role = f"h{level}"
             headings.append(dict(level=level, style=style, text=record["text"]))
         if record.get("cell"):
@@ -211,7 +244,8 @@ def _body(records):
                   if all(props.get(k) == v for props in records_in_role)}
         if common:
             overrides[role] = common
-    return dict(roles=roles, headings=headings, direct=overrides, ambiguities=ambiguities)
+    return dict(roles=roles, headings=headings, direct=overrides, captions=captions,
+                ambiguities=ambiguities)
 
 
 def inspect_document(path: Path) -> dict:

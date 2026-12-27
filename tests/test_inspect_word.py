@@ -89,3 +89,24 @@ def test_custom_headings_direct_alignment_and_body_roles(tmp_path):
     assert info["roles"]["table"].lower() == "table grid"
     assert info["direct"]["p"]["size"] == 11
     assert info["direct"]["p"]["first_line_cm"] == pytest.approx(1.7, abs=.002)
+
+
+def test_extract_caption_position_and_numbering(tmp_path):
+    doc = Document()
+    doc.add_heading("Part one", level=1)
+    doc.add_paragraph("Table 1 describes the following.")
+    doc.add_paragraph("Таблица 2.3 — Измерения", style="Caption")
+    doc.add_table(rows=2, cols=1)
+    doc.add_picture(str(EXAMPLES / "scope.png"))
+    doc.add_paragraph("Fig. 1: Curve", style="Caption")
+    path = tmp_path / "input.docx"
+    doc.save(path)
+    info = inspect_document(path)
+    assert info["captions"] == {
+        "table": {"format": "Таблица {number} — {caption}", "position": "above",
+                  "numbering": "chapter"},
+        "figure": {"format": "Fig. {number}: {caption}", "position": "below",
+                   "numbering": "continuous"},
+    }
+    assert info["roles"]["table_caption"].casefold() == "caption"
+    assert info["roles"]["figure_caption"].casefold() == "caption"
