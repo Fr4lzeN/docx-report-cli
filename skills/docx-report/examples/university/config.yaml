@@ -1,0 +1,14 @@
+version: 1
+defaults:
+  department: Кафедра физики
+  teacher: Олег Тестов
+  student: А. Тестова
+  group: А-01
+  city: Казань
+profiles:
+  optics:
+    institution: Университет А
+    discipline: Оптика
+  mechanics:
+    institution: Университет Б
+    discipline: Механика
