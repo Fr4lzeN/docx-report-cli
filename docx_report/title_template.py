@@ -124,11 +124,23 @@ def _append_section(doc, native):
         section.even_page_footer._element[:] = [deepcopy(node) for node in footer]
 
 
+def _contains_report(doc):
+    # Native blanks and completed reports have the same sections and styles.
+    # Every rendered report bookmarks its first heading, even when the TOC is off.
+    body = doc.element.body
+    if body.xpath('.//w:bookmarkStart[@w:name="mgh1"]'):
+        return True
+    codes = body.xpath(".//w:instrText/text() | .//w:fldSimple/@w:instr")
+    return any(code.upper().split()[:1] == ["TOC"] for code in codes)
+
+
 def open_cover(path: Path):
     """Open a native template or extend a single-section DOCX/DOTX title sheet."""
     from .covers import _REPORT_STYLES
 
     doc = read_cover(path)
+    if _contains_report(doc):
+        raise ValueError("В качестве титула выбран готовый отчёт. Укажите отдельный титульный лист")
     if len(doc.sections) == 2:
         if not set(_REPORT_STYLES).issubset({s.name_val for s in doc.styles.element.style_lst}):
             raise ValueError("Для обычного титульного листа нужен один раздел")

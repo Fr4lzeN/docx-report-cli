@@ -7,11 +7,13 @@ import pytest
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.opc.constants import CONTENT_TYPE as CT, RELATIONSHIP_TYPE as RT
+from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
 from docx_report.blocks import render_blocks
-from docx_report.covers import _REPORT_STYLES
-from docx_report.placeholders import fill_cover
+from docx_report.covers import _REPORT_STYLES, load_registry
+from docx_report.placeholders import fill_cover, validate_cover
+from docx_report.render import compose
 from docx_report.title_template import open_cover
 from docx_report.toc import contents
 
@@ -111,6 +113,33 @@ def test_native_template_unchanged():
     doc = open_cover(NATIVE)
     assert source.element.xml == doc.element.xml
     assert source.styles.element.xml == doc.styles.element.xml
+
+
+def test_native_template_with_extra_fields_is_still_supported(tmp_path):
+    template = Document(NATIVE)
+    template.add_paragraph("Вариант {variant}")
+    path = tmp_path / "custom.docx"
+    template.save(path)
+    validate_cover(path, {"variant": "{variant}"})
+    assert open_cover(path).paragraphs[-1].text == "Вариант {variant}"
+
+
+@pytest.mark.parametrize("with_toc", [True, False])
+def test_completed_report_cannot_be_reused_as_a_cover(tmp_path, with_toc):
+    spec = dict(profile=load_registry()["navigation"], number="1", title="Отчёт", year=2026,
+                blocks=[{"type": "h1", "text": "Расчёт"}, {"type": "p", "text": "Результат"}])
+    report, _ = compose(spec, tmp_path, NATIVE, toc={"enabled": with_toc})
+    assert len(report.sections) == 2
+    if with_toc:
+        # A Word editor may rename bookmarks, but the TOC still identifies the report.
+        for bookmark in report.element.xpath(".//w:bookmarkStart"):
+            bookmark.set(qn("w:name"), "edited")
+    path = tmp_path / "report.docx"
+    report.save(path)
+    with pytest.raises(ValueError, match="готовый отчёт"):
+        validate_cover(path)
+    with pytest.raises(ValueError, match="готовый отчёт"):
+        compose(spec, tmp_path, NATIVE, cover=path)
 
 
 def test_invalid_or_active_cover(tmp_path):
