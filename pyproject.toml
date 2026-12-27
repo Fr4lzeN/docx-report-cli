@@ -4,12 +4,25 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "docx-report-cli"
-version = "0.1.0"
+dynamic = ["version"]
+description = "Generate academic Word reports from YAML or JSON with DOCX covers, DOTX styles and PDF pagination"
+readme = "README.md"
+keywords = ["docx", "reports", "word", "yaml", "dotx"]
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Text Processing :: Markup",
+]
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["python-docx>=1.2,<2", "PyYAML>=6,<7", "pypdf>=5,<8",
                 "latex2mathml>=3.77,<4", "mathml2omml>=0.0.2,<1"]
+
+[project.urls]
+Repository = "https://github.com/Fr4lzeN/docx-report-cli"
+Issues = "https://github.com/Fr4lzeN/docx-report-cli/issues"
 
 [project.optional-dependencies]
 test = ["pytest>=8", "pillow>=10", "jsonschema>=4.21,<5"]
@@ -20,13 +33,14 @@ docx-report = "docx_report.cli:main"
 [tool.setuptools]
 packages = ["docx_report", "docx_report.examples", "docx_report.guide"]
 
+[tool.setuptools.dynamic]
+version = {attr = "docx_report.__version__"}
+
 [tool.setuptools.package-dir]
 "docx_report.examples" = "examples"
 "docx_report.guide" = "skills/docx-report"
 
 [tool.setuptools.package-data]
 docx_report = ["assets/*.json", "assets/*.docx", "assets/*.applescript"]
-
-
 "docx_report.examples" = ["*.yaml", "*.docx", "*.dotx", "*.png"]
 "docx_report.guide" = ["SKILL.md", "references/*.md", "examples/*/*"]

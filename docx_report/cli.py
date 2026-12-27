@@ -12,6 +12,7 @@ from lxml.etree import XMLSyntaxError
 import yaml
 from pypdf.errors import PdfReadError
 
+from . import __version__
 from .config import Settings, mapping_file
 from .render import compose, publish
 from .spec import load_spec
@@ -34,7 +35,7 @@ def parser():
                   epilog="Для первого отчёта выгрузите примеры командой docx-report examples init demo, "
                          "затем выполните docx-report --config demo/university.yaml check demo/integrator.yaml")
     cli.add_argument("--json", action="store_true", help="вывод JSON для автоматизации")
-    cli.add_argument("--version", action="version", version="%(prog)s 0.1.0")
+    cli.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     cli.add_argument("--config", help="файл YAML/JSON, дефис отключает личные настройки")
     cmds = cli.add_subparsers(dest="action", required=True)
     cmds.add_parser("doctor", help="показать найденные редакторы и окружение")
