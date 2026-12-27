@@ -71,3 +71,12 @@ def test_cover_inspection(capsys):
     result = invoke(capsys, "inspect", "cover", EXAMPLES / "title.docx")
     assert "{title}" in result["markers"]
     assert result["sections"] == 1
+
+
+def test_validate_all_templates(tmp_path, capsys):
+    assert invoke(capsys, "config", "validate", EXAMPLES / "university.yaml")["valid"]
+    config = tmp_path / "c.yaml"
+    for group in ("themes", "covers"):
+        config.write_text(group + ": {other: {file: missing.docx}}", encoding="utf-8")
+        result = invoke(capsys, "config", "validate", config, status=2)
+        assert f"{group}.other" in result["error"]
