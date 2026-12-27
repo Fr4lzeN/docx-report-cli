@@ -6,10 +6,13 @@ requires DOCX_REPORT_RENDER=1 and a working LibreOffice executable.
 import json
 from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 import yaml
 from docx import Document
+from docx.enum.style import WD_STYLE_TYPE
+from docx.shared import Pt
 
 from docx_report.cli import main
 from docx_report.config import Settings
@@ -89,3 +92,43 @@ def test_02_ready_profile_needs_only_number_title_and_content(cli, tmp_path):
             assert values[field] in paragraphs
         assert title in paragraphs and f"№ {number}" in paragraphs
     assert config.read_bytes() == before
+
+
+@pytest.fixture
+def department(tmp_path):
+    styles = {"Тема опыта": 19, "Условие задачи": 12, "Название таблицы": 11, "Ячейка": 10}
+    doc = Document()
+    for name, size in styles.items():
+        style = doc.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
+        style.font.name = "Arial"
+        style.font.size = Pt(size)
+    buf = BytesIO()
+    doc.save(buf)
+    path = tmp_path / "Кафедра.dotx"
+    with ZipFile(buf) as src, ZipFile(path, "w") as dst:
+        for item in src.infolist():
+            data = src.read(item)
+            if item.filename == "[Content_Types].xml":
+                data = data.replace(b"wordprocessingml.document.main+xml",
+                                    b"wordprocessingml.template.main+xml")
+            dst.writestr(item, data)
+    return path
+
+
+def test_03_external_dotx_maps_four_distinct_roles(cli, tmp_path, department):
+    names = {row["name"] for row in cli("styles", department)}
+    roles = {"h1": "Тема опыта", "p": "Условие задачи",
+             "table_caption": "Название таблицы", "cell": "Ячейка"}
+    assert set(roles.values()) <= names
+    config = save(tmp_path / "config.yaml", {
+        "styles": {"source": department.name, "mode": "replace", "map": roles},
+    })
+    path = report(tmp_path / "task.yaml", profile="navigation", blocks=[
+        {"h1": "Описание"}, "План эксперимента.",
+        {"table": {"caption": "План", "headers": ["Этап"], "rows": [["Замер"]]}},
+    ])
+    doc = materialize(cli, config, path)
+    elements = [*doc.paragraphs[-4:-2], doc.paragraphs[-1], doc.tables[-1].cell(1, 0).paragraphs[0]]
+    assert [p.style.font.size.pt for p in elements] == [19, 12, 11, 10]
+    assert all(p.style.font.name == "Arial" for p in elements)
+    assert not elements[0].style.font.all_caps
