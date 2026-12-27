@@ -140,3 +140,18 @@ def test_toc_outline_depth_without_cached_entries(tmp_path):
     path = tmp_path / "toc.docx"
     doc.save(path)
     assert inspect_document(path)["toc"] == {"enabled": True, "depth": 4}
+
+
+def test_inspect_cover_reports_evidence_without_copying_identity(tmp_path):
+    doc = Document()
+    doc.add_paragraph("Old Author")
+    doc.add_paragraph("№[%s] {title}")
+    doc.add_table(rows=2, cols=1).cell(0, 0).text = "{variant}"
+    doc.add_section()
+    doc.add_heading("Measurements", level=1)
+    path = tmp_path / "input.docx"
+    doc.save(path)
+    data = inspect_document(path)
+    assert data["cover"] == {"detected": True, "boundary": "heading", "separate_section": True,
+                             "tables": 1, "paragraphs": 2, "images": 0, "markers": ["[%s]", "{title}", "{variant}"]}
+    assert "Old Author" not in json.dumps(data)

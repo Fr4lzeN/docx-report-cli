@@ -13,6 +13,7 @@ from docx.shared import Twips
 from lxml.etree import XMLSyntaxError
 
 from .title_template import read_cover
+from .placeholders import _MARKER
 
 
 def _attr(node, tag, attr="val"):
@@ -166,6 +167,8 @@ def _records(doc, styles):
             cell = Counter(cells).most_common(1)
             cell_style = doc.styles.get_by_id(cell[0][0], WD_STYLE_TYPE.PARAGRAPH) if cell else None
             yield {"kind": "table", "style": name, "text": "",
+                   "markers": [m.group() for p in item._tbl.xpath(".//w:p")
+                               for m in _MARKER.finditer(p.text or "")],
                    "cell": cell_style.element.name_val if cell_style else ""}
             continue
         direct = _properties(item._p)
@@ -281,6 +284,29 @@ def _contents(doc, records):
     return options, roles
 
 
+def _cover(doc, records):
+    """Report structural evidence only. Names from an old title are not defaults."""
+    prefix = []
+    boundary = None
+    for record in records:
+        if record["kind"] == "toc" or record.get("level"):
+            boundary = "contents" if record["kind"] == "toc" else "heading"
+            break
+        prefix.append(record)
+    if not boundary:
+        prefix = []
+    return {
+        "detected": bool(prefix),
+        "boundary": boundary if prefix else None,
+        "separate_section": bool(prefix and len(doc.sections) > 1),
+        "tables": sum(r["kind"] == "table" for r in prefix),
+        "paragraphs": sum(r["kind"] == "p" for r in prefix),
+        "images": sum(r["kind"] == "figure" for r in prefix),
+        "markers": [marker for r in prefix for marker in r.get(
+            "markers", [m.group() for m in _MARKER.finditer(r["text"])])],
+    }
+
+
 def inspect_document(path: Path) -> dict:
     doc = read_cover(path)
     body = doc.element.body
@@ -294,4 +320,4 @@ def inspect_document(path: Path) -> dict:
     toc, roles = _contents(doc, records)
     info = _body([r for r in records if r["kind"] != "toc"])
     info["roles"].update(roles)
-    return dict(styles=styles, sections=_sections(doc), toc=toc, **info)
+    return dict(styles=styles, sections=_sections(doc), toc=toc, cover=_cover(doc, records), **info)
