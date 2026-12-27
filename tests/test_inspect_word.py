@@ -155,3 +155,30 @@ def test_inspect_cover_reports_evidence_without_copying_identity(tmp_path):
     assert data["cover"] == {"detected": True, "boundary": "heading", "separate_section": True,
                              "tables": 1, "paragraphs": 2, "images": 0, "markers": ["[%s]", "{title}", "{variant}"]}
     assert "Old Author" not in json.dumps(data)
+
+
+def test_compare_ignores_body_text_but_detects_formatting_changes(tmp_path):
+    from docx_report.inspect_word import compare
+
+    before, after = tmp_path / "before.docx", tmp_path / "after.docx"
+    doc = Document()
+    heading = doc.add_heading("Part one", level=1)
+    p = doc.add_paragraph("Old text")
+    doc.add_paragraph("Table 1 — Before", style="Caption")
+    doc.add_table(rows=1, cols=1)
+    doc.save(before)
+    p.text = "New text"
+    heading.text = "Another text"
+    doc.save(after)
+    assert compare(before, after)["equal"]
+    doc.sections[-1].left_margin = Cm(1)
+    heading.style.font.size = Pt(19)
+    p.paragraph_format.first_line_indent = Cm(1.25)
+    doc.paragraphs[2].text = "Table 1.1 — After"
+    doc.save(after)
+    result = compare(before, after)
+    assert not result["equal"]
+    assert {d["path"] for d in result["differences"]} >= {
+        "roles.h1.size", "roles.p.first_line_cm", "sections.1.margins_cm.left",
+        "captions.table.numbering"}
+    assert "New text" not in json.dumps(result)

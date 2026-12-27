@@ -7,6 +7,7 @@ from pathlib import Path
 from zipfile import ZipFile, BadZipFile
 
 from docx.enum.style import WD_STYLE_TYPE
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import parse_xml
 from docx.oxml.ns import qn
 from docx.shared import Twips
@@ -155,6 +156,38 @@ def _heading(style, properties):
     return int(match[1]) if match else None
 
 
+def _heading_number(doc, item, level):
+    direct = item._p.pPr
+    style = item.style
+    num = None
+    visited = set()
+    while True:
+        if direct is not None and direct.numPr is not None:
+            num = _attr(direct.numPr, "numId")
+            if num is not None:
+                break
+        if style is None or style.style_id in visited:
+            return None
+        visited.add(style.style_id)
+        direct = style.element.pPr
+        style = style.base_style
+    if num == "0":
+        return None
+    try:
+        numbering = doc.part.part_related_by(RT.NUMBERING).element
+    except KeyError:
+        return None
+    ids = numbering.xpath(f'./w:num[@w:numId="{int(num)}"]/w:abstractNumId/@w:val')
+    if not ids:
+        return None
+    nodes = numbering.xpath(
+        f'./w:abstractNum[@w:abstractNumId="{int(ids[0])}"]/w:lvl[@w:ilvl="{level - 1}"]')
+    if not nodes:
+        return None
+    return {"format": _attr(nodes[0], "numFmt"), "pattern": _attr(nodes[0], "lvlText"),
+            "start": _attr(nodes[0], "start")}
+
+
 def _records(doc, styles):
     by_id = {s["id"]: s["properties"] for s in styles}
     for item in doc.iter_inner_content():
@@ -178,8 +211,10 @@ def _records(doc, styles):
         props = by_id.get(style.style_id, {}) if style is not None else {}
         drawing = item._p.xpath(".//w:drawing | .//w:pict")
         if item.text.strip() or drawing:
+            level = _heading(name, props | direct)
             yield {"kind": "figure" if drawing else "p", "style": name,
-                   "text": item.text.strip(), "level": _heading(name, props | direct),
+                   "text": item.text.strip(), "level": level,
+                   "numbering": _heading_number(doc, item, level) if level else None,
                    "direct": direct}
 
 
@@ -225,7 +260,8 @@ def _body(records):
                 ambiguities.append(f"Разные форматы подписи {kind}. Выбран первый образец")
         elif level := record.get("level"):
             role = f"h{level}"
-            headings.append(dict(level=level, style=style, text=record["text"]))
+            headings.append(dict(level=level, style=style, text=record["text"],
+                                 numbering=record["numbering"]))
         if record.get("cell"):
             counts["cell"][record["cell"]] += 1
         if style:
@@ -321,3 +357,33 @@ def inspect_document(path: Path) -> dict:
     info = _body([r for r in records if r["kind"] != "toc"])
     info["roles"].update(roles)
     return dict(styles=styles, sections=_sections(doc), toc=toc, cover=_cover(doc, records), **info)
+
+
+def _formatting(info):
+    styles = {s["name"]: s["properties"] for s in info["styles"]}
+    roles = {role: styles.get(name, {}) | info["direct"].get(role, {})
+             for role, name in info["roles"].items()}
+    numbering = {}
+    for heading in info["headings"]:
+        if heading["numbering"]:
+            level = str(heading["level"])
+            numbering.setdefault(level, heading["numbering"])
+    return {"roles": roles, "numbering": numbering, "captions": info["captions"],
+            "toc": info["toc"], "sections": dict(enumerate(info["sections"], 1))}
+
+
+def _differences(before, after, path=""):
+    if isinstance(before, dict) and isinstance(after, dict):
+        for key in sorted(set(before) | set(after)):
+            label = f"{path}.{key}" if path else str(key)
+            yield from _differences(before.get(key), after.get(key), label)
+    elif before != after:
+        yield {"path": path, "before": before, "after": after}
+
+
+def compare(before: Path, after: Path) -> dict:
+    """Compare observed formatting by semantic role, ignoring body content and local IDs."""
+    left, right = inspect_document(before), inspect_document(after)
+    differences = list(_differences(_formatting(left), _formatting(right)))
+    return {"equal": not differences, "differences": differences,
+            "ambiguities": left["ambiguities"] + right["ambiguities"]}
