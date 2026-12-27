@@ -26,6 +26,7 @@ class Loader(yaml.SafeLoader):
 
 
 _BLOCKS = {
+    "list": {"items", "ordered", "start"},
     "heading": {"level", "text"},
     "h1": {"text"}, "h2": {"text"}, "h3": {"text"}, "p": {"text", "style"},
     "conclusion": {"text"}, "equation": {"text", "id"},
@@ -69,6 +70,20 @@ def _block(entry, base):
         data["id"] = data["id"].strip()
     if not isinstance(data.get("mention", True), bool):
         raise ValueError("Для mention задайте true или false")
+    if kind == "list":
+        items = data.get("items")
+        if not isinstance(items, list) or not items:
+            raise ValueError("Для list нужен непустой список items")
+        ordered = data.get("ordered", False)
+        if not isinstance(ordered, bool):
+            raise ValueError("Для ordered задайте true или false")
+        start = data.get("start", 1)
+        if type(start) is not int or start < 1 or ("start" in data and not ordered):
+            raise ValueError("Для start задайте целое число от 1 и ordered: true")
+        items = [text(x, "items") for x in items]
+        if any("{{" in item or "}}" in item for item in items):
+            raise ValueError("Поместите ссылку в текстовый абзац")
+        return dict(type=kind, items=items, ordered=ordered, start=start)
     field = "caption" if kind in {"figure", "table"} else "text"
     data[field] = text(data.get(field), field)
     if "style" in data:

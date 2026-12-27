@@ -34,3 +34,16 @@ def test_heading_nine_levels(tmp_path):
         make_report(tmp_path, {"heading": {"level": 10, "text": "Вне диапазона"}})
     with pytest.raises(ValueError, match="Пропущен"):
         make_report(tmp_path, headings[1], "Текст")
+
+
+def test_native_lists_restart_and_bullets(tmp_path):
+    ordered = {"list": {"ordered": True, "start": 3, "items": ["Пуск", "Стоп"]}}
+    doc = make_report(tmp_path, ordered, ordered, {"list": {"items": ["Итог"]}})
+    numbers = [p._p.pPr.numPr.numId.val for p in doc.paragraphs[-5:]]
+    assert numbers[0] == numbers[1] != numbers[2] == numbers[3] != numbers[4]
+    root = doc.part.numbering_part.element
+    definitions = [root.num_having_numId(n).abstractNumId.val for n in numbers]
+    assert root.xpath(f'w:abstractNum[@w:abstractNumId="{definitions[0]}"]/w:lvl/w:start/@w:val') == ["3"]
+    assert root.xpath(f'w:abstractNum[@w:abstractNumId="{definitions[4]}"]/w:lvl/w:numFmt/@w:val') == ["bullet"]
+    with pytest.raises(ValueError, match="start"):
+        make_report(tmp_path, {"list": {"items": ["Тест"], "start": 0}})

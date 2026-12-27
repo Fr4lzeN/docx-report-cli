@@ -135,6 +135,29 @@ def _paragraph(doc, text, by_id, role="p"):
     return p
 
 
+def _list(doc, block):
+    root = doc.part.numbering_part.element
+    ident = max(map(int, root.xpath("./w:abstractNum/@w:abstractNumId")), default=-1) + 1
+    definition = _w("abstractNum", abstractNumId=ident)
+    definition.append(_w("multiLevelType", val="singleLevel"))
+    level = _w("lvl", ilvl=0)
+    level.append(_w("start", val=block["start"]))
+    level.append(_w("numFmt", val="decimal" if block["ordered"] else "bullet"))
+    level.append(_w("lvlText", val="%1." if block["ordered"] else "•"))
+    level.append(_w("lvlJc", val="left"))
+    definition.append(level)
+    # Each block owns its sequence, including the first number.
+    num = root.add_num(ident)
+    root.xpath("./w:num")[0].addprevious(definition)
+    for item in block["items"]:
+        p = doc.add_paragraph(item, style="3_обычный")
+        p.paragraph_format.left_indent = Cm(1.25)
+        p.paragraph_format.first_line_indent = Cm(-0.65)
+        numbering = p._p.get_or_add_pPr().get_or_add_numPr()
+        numbering.get_or_add_ilvl().val = 0
+        numbering.get_or_add_numId().val = num.numId
+
+
 def _mention(doc, kind, target):
     before, _, after = target.caption["reference"].partition("{number}")
     p = doc.add_paragraph(before, style="3_обычный")
@@ -309,6 +332,8 @@ def render_blocks(doc: Document, blocks: list[dict], base: Path, *,
                 elif not after_toc and flow == "section":
                     flow = "none"
             _heading(doc, block, targets[i], flow)
+        elif kind == "list":
+            _list(doc, block)
         elif kind == "p":
             p = _paragraph(doc, block["text"], by_id, block.get("style", "p"))
             if i + 1 < len(blocks) and blocks[i + 1]["type"] == "equation":
