@@ -55,7 +55,10 @@ jobs:
       - run: python -m pip install pipx
       - name: Install wheel with pipx and check its resources
         run: |
-          export PIPX_BIN_DIR="$RUNNER_TEMP/px-bin"
+          PIPX_HOME=$(mktemp -d "$RUNNER_TEMP/pipx.XXXXXXXX")
+          export PIPX_HOME
+          export PIPX_BIN_DIR="$PIPX_HOME/bin"
+          export PIPX_MAN_DIR="$PIPX_HOME/man"
           pipx install dist/*.whl
           "$PIPX_BIN_DIR/docx-report" examples init demo-px
           "$PIPX_BIN_DIR/docx-report" check --config demo-px/university.yaml demo-px/integrator.yaml
