@@ -311,3 +311,24 @@ def test_11_repeat_build_preserves_originals_and_does_not_publish_half_a_pair(cl
         assert Document(dest).paragraphs[0].text == "Работа 7"
         assert PdfReader(dest.with_suffix(".pdf")).pages
         assert all(p.read_bytes() == contents for p, contents in originals.items())
+
+
+def test_12_profile_moves_with_templates_images_and_report(cli, tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    cli("examples", "init", source)
+    destination = tmp_path / "Другой компьютер" / "Проект 2"
+    destination.parent.mkdir()
+    source.rename(destination)
+    config = destination / "university.yaml"
+    task = destination / "integrator.yaml"
+    # Run outside the moved directory with no path to the old configuration.
+    monkeypatch.setenv("DOCX_REPORT_CONFIG", str(config))
+    assert cli("config", "validate")["valid"]
+    profile = cli("config", "show", "--profile", "navigation")
+    assert profile["templates"]["styles"] == str(destination / "department.dotx")
+    assert profile["templates"]["cover"] == str(destination / "title.docx")
+    assert cli("check", task)["blocks"] == len(read(task)["blocks"])
+    doc = materialize(cli, config, task)
+    assert profile["values"]["student"] in "\n".join(p.text for p in doc.paragraphs)
+    image = (destination / "scope.png").read_bytes()
+    assert any(part.blob == image for part in doc.part.package.image_parts)
