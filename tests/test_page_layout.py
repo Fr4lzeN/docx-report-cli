@@ -36,3 +36,22 @@ def test_orientation_preserves_cover(tmp_path, paper, width, height):
 def test_invalid_layout(tmp_path, layout):
     with pytest.raises(ValueError):
         report(tmp_path, layout=layout)
+
+
+def test_body_margins_and_indent(tmp_path):
+    doc, _ = report(tmp_path, layout={"margins_cm": {"left": 4, "right": 1.5, "bottom": 3}},
+                    styles={"overrides": {"p": {"first_line_cm": 1}}})
+    cover, body = doc.sections
+    assert cover.left_margin.cm == pytest.approx(3, abs=.001)
+    assert body.left_margin.cm == pytest.approx(4, abs=.001)
+    assert body.bottom_margin.cm == pytest.approx(3, abs=.001)
+    assert body.right_margin.cm == pytest.approx(1.5, abs=.001)
+    assert doc.paragraphs[-1].style.paragraph_format.first_line_indent.cm == pytest.approx(1, abs=.001)
+
+
+@pytest.mark.parametrize("margins", [
+    {"left": -1}, {"right": float("nan")}, {"right": 20}, {"top": 23, "bottom": 5}, {"typo": 0}
+])
+def test_margins_must_leave_content_space(tmp_path, margins):
+    with pytest.raises(ValueError, match="margins_cm"):
+        report(tmp_path, layout={"margins_cm": margins})
