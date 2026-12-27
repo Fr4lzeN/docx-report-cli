@@ -32,7 +32,7 @@ def compose(spec, base, styles, *, mapping=None, style_mode="merge", overrides=N
     if layout is not None:
         apply_layout(doc, layout)
     entries = contents(doc, blocks)
-    render_blocks(doc, blocks, base)
+    render_blocks(doc, blocks, base, breaks=(layout or {}).get("breaks", {}), after_toc=bool(entries))
     return doc, entries
 
 

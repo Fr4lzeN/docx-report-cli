@@ -15,6 +15,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Emu, Pt, Twips
 
 from .style_options import role_style
+from .layout import add_section
 
 
 REFERENCE = re.compile(r"\{\{([a-zA-Z][a-zA-Z0-9_-]*)\}\}")
@@ -57,10 +58,14 @@ def _field(p, instruction, number):
     p.add_run()._r.append(_w("fldChar", fldCharType="end"))
 
 
-def _heading(doc, block, target):
+def _heading(doc, block, target, flow=None):
     kind = block["type"]
     level = _HEADINGS[kind]
+    if flow == "section":
+        add_section(doc, {})
     p = doc.add_paragraph(style=("Заголовок 1", "Заголовок 2", "Заголовок 3+")[level])
+    if flow:
+        p.paragraph_format.page_break_before = flow == "page"
     p.paragraph_format.keep_together = True
     # The supplied "Заголовок 3+" style defaults to list level 9 and has no outline level.
     props = p._p.get_or_add_pPr()
@@ -205,7 +210,8 @@ def _equation(doc, text, target, previous):
     number.add_run(")")
 
 
-def render_blocks(doc: Document, blocks: list[dict], base: Path) -> None:
+def render_blocks(doc: Document, blocks: list[dict], base: Path, *,
+                  breaks=None, after_toc=False) -> None:
     """Append validated report blocks to a document with the cover and TOC already in place."""
     last_id = max(map(int, doc.element.xpath(".//w:bookmarkStart/@w:id")), default=0)
     counts = Counter()
@@ -228,7 +234,15 @@ def render_blocks(doc: Document, blocks: list[dict], base: Path) -> None:
     for i, block in enumerate(blocks):
         kind = block["type"]
         if kind in _HEADINGS:
-            _heading(doc, block, targets[i])
+            flow = (breaks or {}).get(kind)
+            if i == 0:
+                # The TOC always has its own page, regardless of later chapter breaks.
+                if after_toc and flow != "section":
+                    if flow == "none" or not doc.styles["Заголовок 1"].paragraph_format.page_break_before:
+                        flow = "page"
+                elif not after_toc and flow == "section":
+                    flow = "none"
+            _heading(doc, block, targets[i], flow)
         elif kind == "p":
             p = _paragraph(doc, block["text"], by_id, block.get("style", "p"))
             if i + 1 < len(blocks) and blocks[i + 1]["type"] == "equation":

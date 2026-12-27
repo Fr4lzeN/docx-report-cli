@@ -5,7 +5,7 @@ from docx.enum.section import WD_ORIENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 from docx_report.config import Settings
-from docx_report.layout import page_offset
+from docx_report.layout import add_section, page_offset
 from docx_report.render import compose
 from docx_report.spec import load_spec
 
@@ -95,3 +95,24 @@ def test_numbering_starts_on_first_body_page(tmp_path):
 def test_invalid_page_numbers(tmp_path, numbers):
     with pytest.raises(ValueError, match="page_numbers"):
         report(tmp_path, layout={"footer": "{page}", "page_numbers": numbers})
+
+
+def test_heading_break_rules_and_continuous_page_numbers(tmp_path):
+    doc, _ = report(tmp_path, layout={"page_numbers": {"start": 10},
+                                     "breaks": {"h1": "none", "h2": "section", "conclusion": "page"}},
+                    blocks=[{"h1": "A"}, "1", {"h2": "B"}, "2", {"h1": "C"}, "3",
+                            {"conclusion": "D"}, "4"])
+    assert len(doc.sections) == 3
+    assert not doc.sections[-1]._sectPr.xpath("./w:pgNumType")
+    assert page_offset(doc) == 8
+    flags = {p.text: p.paragraph_format.page_break_before for p in doc.paragraphs}
+    assert flags["A"] and flags["D"]
+    assert flags["B"] is False and flags["C"] is False
+    section = add_section(doc, {"orientation": "landscape", "margins_cm": {"left": 2}})
+    assert section.orientation == WD_ORIENT.LANDSCAPE
+    assert section.left_margin.cm == pytest.approx(2, abs=.001)
+
+
+def test_invalid_break(tmp_path):
+    with pytest.raises(ValueError, match="breaks.h1"):
+        report(tmp_path, layout={"breaks": {"h1": "unexpected"}})

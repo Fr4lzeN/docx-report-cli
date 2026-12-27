@@ -9,7 +9,7 @@ from docx.shared import Cm
 _PAPER_CM = {"A3": (29.7, 42), "A4": (21, 29.7), "A5": (14.8, 21),
              "Letter": (21.59, 27.94)}
 _ORIENTATION = {"portrait": WD_ORIENT.PORTRAIT, "landscape": WD_ORIENT.LANDSCAPE}
-_OPTIONS = {"paper", "orientation", "margins_cm", "header", "footer", "page_numbers"}
+_OPTIONS = {"paper", "orientation", "margins_cm", "header", "footer", "page_numbers", "breaks"}
 _ALIGN = {"center": WD_ALIGN_PARAGRAPH.CENTER, "left": WD_ALIGN_PARAGRAPH.LEFT,
           "right": WD_ALIGN_PARAGRAPH.RIGHT}
 
@@ -130,8 +130,23 @@ def _bands(doc, section, options):
             _write_band(getattr(section, "even_page_" + name), value, alignment)
 
 
+def add_section(doc, options):
+    """Inherit the running header/footer and continue the current page numbers."""
+    section = doc.add_section()
+    section.different_first_page_header_footer = False
+    for node in section._sectPr.xpath("./w:pgNumType"):
+        section._sectPr.remove(node)
+    apply_dimensions(section, options)
+    return section
+
+
 def apply_layout(doc, options):
     check_keys(options, _OPTIONS, "layout")
+    breaks = options.get("breaks", {})
+    check_keys(breaks, {"h1", "h2", "h3", "conclusion"}, "layout.breaks")
+    for heading, action in breaks.items():
+        if action not in ("page", "section", "none"):
+            raise ValueError(f"Для layout.breaks.{heading} задайте page, section или none")
     section = doc.sections[-1]
     apply_dimensions(section, options)
     _bands(doc, section, options)
