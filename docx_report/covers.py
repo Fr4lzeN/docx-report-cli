@@ -154,8 +154,12 @@ def make_document(profile: dict, number: str, title: str, year: int, styles: Pat
     else:
         from .mapping import apply_map
         apply_map(doc, styles, mapping)
-    # Never fill a custom cover with built-in demonstration details.
-    values = {} if cover and cover != _ASSETS / "cover.docx" else _DEFAULTS.copy()
+    values = _DEFAULTS.copy()
+    if cover and cover != _ASSETS / "cover.docx":
+        # Old title sheets rely on these two implicit labels. Never invent
+        # an institution or person, or silently satisfy a declared rule.
+        values = {key: _DEFAULTS[key] for key in ("city", "reviewer_label")
+                  if key not in (patterns or {})}
     values.update(profile, number=number, title=title, year=year)
     if fields:
         values.update(fields)

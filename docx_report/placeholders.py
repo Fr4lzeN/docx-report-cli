@@ -11,6 +11,12 @@ from .covers import field_name, field_value
 
 
 _SLOT = re.compile(r"\[%s\]|%s")
+# Only examine the source template. Inserted report data is literal and may itself
+# contain braces or percent notation, e.g. a programming assignment title.
+_MARKER = re.compile(
+    r"\[\[([^\[\]\r\n]+)\]\]|\{\{[^{}\r\n]+\}\}|\{[^\W\d][\w.-]*\}|"
+    + _SLOT.pattern
+)
 _TEXT = qn("w:t")
 _BOUNDARIES = tuple(qn("w:" + tag) for tag in (
     "p", "br", "cr", "tab", "fldChar", "drawing", "pict",
@@ -125,6 +131,7 @@ def fill_cover(doc: Document, values: dict, patterns: dict | None = None) -> Non
         patterns = {}
     rules, missing = _rules(values, patterns)
     edits = defaultdict(list)
+    unresolved = set()
     for nodes in _groups(doc):
         text = "".join(node.text for node in nodes)
         matches = []
@@ -138,6 +145,10 @@ def fill_cover(doc: Document, values: dict, patterns: dict | None = None) -> Non
         for previous, current in zip(matches, matches[1:]):
             if current[0] < previous[1]:
                 raise ValueError(f"Пересекаются подстановки {previous[2]} и {current[2]}")
+        for marker in _MARKER.finditer(text):
+            if not any(start <= marker.start() and end >= marker.end()
+                       for start, end, _, _ in matches):
+                unresolved.add(marker.group())
         offset = 0
         for node in nodes:
             limit = offset + len(node.text)
@@ -147,8 +158,14 @@ def fill_cover(doc: Document, values: dict, patterns: dict | None = None) -> Non
                     edits[node].append((max(0, start - offset), end - offset,
                                         value if offset <= start else ""))
             offset = limit
+    problems = []
     if missing:
-        raise ValueError(f"В титуле не найдены метки полей {', '.join(sorted(missing))}")
+        problems.append(f"В титуле не найдены метки полей {', '.join(sorted(missing))}")
+    if unresolved:
+        problems.append(f"Незаполненные метки титула {', '.join(sorted(unresolved))}. "
+                        "Проверьте covers и fields")
+    if problems:
+        raise ValueError(". ".join(problems))
     for node, changes in edits.items():
         text = node.text
         for start, end, value in reversed(changes):

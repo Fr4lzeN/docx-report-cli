@@ -138,3 +138,39 @@ def test_bad_or_unused_report_overrides_rejected(tmp_path, fields):
     settings = setup_cover(tmp_path, "{title}", {})
     with pytest.raises(ValueError):
         report(tmp_path, settings, fields)
+
+
+def test_unresolved_in_table_and_header_fail_before_any_edits():
+    from docx_report.placeholders import fill_cover
+
+    doc = Document()
+    p = doc.add_paragraph("{title}")
+    cell = doc.add_table(rows=1, cols=1).cell(0, 0).paragraphs[0]
+    cell.add_run("{stud").bold = True
+    cell.add_run("net}")
+    doc.sections[0].header.paragraphs[0].text = "Вариант {variant}"
+    with pytest.raises(ValueError) as error:
+        fill_cover(doc, {"title": "Свет", "student": "А."})
+    assert "{studnet}" in str(error.value)
+    assert "{variant}" in str(error.value)
+    assert p.text == "{title}"
+
+
+@pytest.mark.parametrize("placeholder", [
+    "{имя}", "{course.number}", "%s", "[%s]", "[[ФИО студента]]", "{{student}}",
+])
+def test_unbound_placeholders_on_custom_cover(tmp_path, placeholder):
+    settings = setup_cover(tmp_path, "{title} • " + placeholder, {}, {"student": "А."})
+    with pytest.raises(ValueError, match="Незаполненные"):
+        fill(settings)
+
+
+def test_literal_braces_in_data_are_not_reparsed(tmp_path):
+    settings = setup_cover(tmp_path, "{student}", {}, {"student": "{legal_name} / %s"})
+    assert fill(settings) == "{legal_name} / %s"
+
+
+def test_legacy_city_can_be_required_explicitly(tmp_path):
+    assert fill(setup_cover(tmp_path, "{city} {year}", {})) == "Москва 2030"
+    with pytest.raises(ValueError, match="city"):
+        fill(setup_cover(tmp_path, "{city} {year}", {"city": {"required": True}}))
