@@ -1,7 +1,6 @@
 """Compute real page numbers in an isolated document, then publish the outputs."""
 import os
 from pathlib import Path
-import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -10,6 +9,7 @@ from docx import Document
 from pypdf import PdfReader
 
 from .blocks import render_blocks
+from .environment import doctor, soffice
 from .covers import make_document
 from .toc import contents
 
@@ -50,9 +50,8 @@ def _outline(pdf, items):
 
 
 def _libreoffice(doc, path, entries):
-    office = (shutil.which("soffice") or os.getenv("DOCX_REPORT_SOFFICE")
-              or "/Applications/LibreOffice.app/Contents/MacOS/soffice")
-    if not Path(office).is_file():
+    office = soffice()
+    if not office:
         raise ValueError("Для расчёта страниц требуется Microsoft Word на Mac или soffice в PATH")
     profile = (path.parent / "lo").as_uri()
     for _ in range(3):
@@ -93,10 +92,7 @@ def publish(doc, entries, destination, pdf, engine, force):
             raise ValueError(f"Файл может быть открыт в Word. Закройте {dest.name}")
     destination.parent.mkdir(exist_ok=True, parents=True)
     if engine == "auto":
-        engine = "libreoffice"
-        if not (shutil.which("soffice") or os.getenv("DOCX_REPORT_SOFFICE")
-                or Path("/Applications/LibreOffice.app").exists()):
-            engine = "word" if Path("/Applications/Microsoft Word.app").exists() else "libreoffice"
+        engine = doctor()["auto"] or "libreoffice"
     # Same volume as target. Use exclusive link creation to avoid replacing a file
     # another process may have published while the renderer was running.
     with TemporaryDirectory(prefix="report-", dir=destination.parent) as temp:

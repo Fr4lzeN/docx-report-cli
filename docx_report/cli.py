@@ -30,6 +30,7 @@ def parser():
     cli.add_argument("--version", action="version", version="%(prog)s 0.1.0")
     cli.add_argument("--config", help="файл YAML/JSON, дефис отключает личные настройки")
     cmds = cli.add_subparsers(dest="action", required=True)
+    cmds.add_parser("doctor", help="показать найденные редакторы и окружение")
     styles = cmds.add_parser("styles", help="показать имена и ID стилей в DOTX или DOCX")
     styles.add_argument("template", type=Path)
     for name, help_text in [
@@ -79,6 +80,9 @@ def _init(args, profiles):
 
 
 def _execute(args):
+    if args.action == "doctor":
+        from .environment import doctor
+        return _emit(args, doctor())
     if args.action == "styles":
         with ZipFile(args.template) as archive:
             root = parse_xml(archive.read("word/styles.xml"))

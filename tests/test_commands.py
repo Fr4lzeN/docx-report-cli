@@ -17,3 +17,10 @@ def test_json(capsys, tmp_path):
     assert invoke(capsys, "styles", EXAMPLES / "department.dotx")[0]["name"]
     assert invoke(capsys, "check", EXAMPLES / "integrator.yaml")["blocks"] == 14
     assert "error" in invoke(capsys, "check", tmp_path / "missing", status=2)
+
+
+def test_doctor_respects_explicit_binary(capsys, monkeypatch, tmp_path):
+    path = tmp_path / "my-soffice"
+    path.touch()
+    monkeypatch.setenv("DOCX_REPORT_SOFFICE", str(path))
+    assert invoke(capsys, "doctor")["soffice"] == str(path)
