@@ -24,8 +24,15 @@ def _emit(args, data, message=None):
         print(message)
 
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError(f"{self.prog}. {message}. См. {self.prog} --help")
+
+
 def parser():
-    cli = argparse.ArgumentParser(prog="docx-report", description="Сборка отчёта Word по блокам")
+    cli = _Parser(prog="docx-report", description="Сборка отчёта Word по блокам",
+                  epilog="Для первого отчёта выгрузите примеры командой docx-report examples init demo, "
+                         "затем выполните docx-report --config demo/university.yaml check demo/integrator.yaml")
     cli.add_argument("--json", action="store_true", help="вывод JSON для автоматизации")
     cli.add_argument("--version", action="version", version="%(prog)s 0.1.0")
     cli.add_argument("--config", help="файл YAML/JSON, дефис отключает личные настройки")
@@ -57,7 +64,6 @@ def parser():
         ("build", "собрать DOCX с оглавлением и при необходимости PDF"),
     ]:
         sub = cmds.add_parser(name, help=help_text, description=help_text)
-        sub.add_argument("--config", default=argparse.SUPPRESS, help="конфигурация YAML/JSON или -")
         if name != "profiles":
             sub.add_argument("input", type=Path, help="путь к описанию отчёта")
         sub.add_argument("--registry", type=Path, help="дополнительные профили титулов в JSON")
@@ -174,15 +180,17 @@ def _execute(args):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    if "--json" in argv:
-        argv.remove("--json")
-        argv.insert(0, "--json")
-    args = parser().parse_args(argv)
     try:
+        # Recognize the same global options before or after nested commands.
+        global_args = _Parser(add_help=False, allow_abbrev=False)
+        global_args.add_argument("--config")
+        global_args.add_argument("--json", action="store_true")
+        opts, remaining = global_args.parse_known_args(argv)
+        args = parser().parse_args(remaining, namespace=opts)
         _execute(args)
     except (OSError, ValueError, KeyError, BadZipFile, XMLSyntaxError, yaml.YAMLError,
             PdfReadError, subprocess.TimeoutExpired) as exc:
-        print(json.dumps({"error": str(exc)}, ensure_ascii=False) if args.json
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False) if "--json" in argv
               else f"Ошибка. {exc}", file=sys.stderr)
         return 2
     return 0

@@ -106,3 +106,11 @@ def test_word_inspect(capsys):
 def test_format_comparison(capsys):
     template = EXAMPLES / "title.docx"
     assert invoke(capsys, "compare", template, template)["equal"]
+
+
+def test_nested_global_options(capsys):
+    assert main(["config", "show", "--profile", "navigation", "--config",
+                 str(EXAMPLES / "university.yaml"), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["templates"]["styles"].endswith("department.dotx")
+    assert main(["config", "show", "--json"]) == 2
+    assert "--profile" in json.loads(capsys.readouterr().err)["error"]
