@@ -234,14 +234,6 @@ def test_07_recover_a_finished_report_without_copying_the_author(cli, tmp_path):
     doc.save(rebuilt)
     assert "Новые данные" in "\n".join(p.text for p in doc.paragraphs)
     comparison = cli("compare", sample, rebuilt)
-    # Word's defaults for a table and the TOC title can become explicit in replace mode.
-    different = {row["path"] for row in comparison["differences"]}
-    assert different <= {"roles.table.size", "roles.toc_title.keep_with_next"}
-    # Preserve the built-in page flow for this sample originally authored in merge mode.
-    draft["styles"]["mode"] = "merge"
-    save(config, draft)
-    materialize(cli, config, task).save(rebuilt)
-    comparison = cli("compare", sample, rebuilt)
     assert comparison["equal"], comparison["differences"]
     assert sample.read_bytes() == before
 
