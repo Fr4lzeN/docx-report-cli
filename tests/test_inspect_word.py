@@ -110,3 +110,33 @@ def test_extract_caption_position_and_numbering(tmp_path):
     }
     assert info["roles"]["table_caption"].casefold() == "caption"
     assert info["roles"]["figure_caption"].casefold() == "caption"
+
+
+def test_extract_contents_from_word_field_and_ignore_toc_entries_in_body(tmp_path):
+    from docx_report.config import Settings
+    from docx_report.render import compose
+    from docx_report.spec import load_spec
+
+    settings = Settings(EXAMPLES / "university.yaml")
+    spec = load_spec(EXAMPLES / "integrator.yaml", settings.profiles)
+    doc, _ = compose(spec, EXAMPLES, **settings.templates("navigation"))
+    path = tmp_path / "input.docx"
+    doc.save(path)
+    data = inspect_document(path)
+    assert data["toc"] == {"enabled": True, "depth": 3, "title": "Содержание"}
+    assert data["roles"]["toc1"] == "toc 1"
+    assert data["roles"]["toc_title"] == "Заголовок не в содержании"
+    assert data["roles"]["cell"] == "Содержание таблицы"
+    assert len(data["headings"]) == 5
+
+
+def test_toc_outline_depth_without_cached_entries(tmp_path):
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    doc = Document()
+    p = doc.add_paragraph()
+    p._p.append(OxmlElement("w:fldSimple", {qn("w:instr"): r'TOC \o "1-4" \h'}))
+    path = tmp_path / "toc.docx"
+    doc.save(path)
+    assert inspect_document(path)["toc"] == {"enabled": True, "depth": 4}

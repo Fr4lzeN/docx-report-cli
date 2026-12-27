@@ -248,6 +248,39 @@ def _body(records):
                 ambiguities=ambiguities)
 
 
+def _contents(doc, records):
+    codes = doc.element.body.xpath(".//w:instrText/text() | .//w:fldSimple/@w:instr")
+    toc = next((code for code in codes if code.upper().split()[:1] == ["TOC"]), None)
+    roles = {}
+    title = None
+    depth = 0
+    for record in records:
+        name = record["style"]
+        if name.casefold() in {"toc heading", "заголовок не в содержании"} or (
+                record["text"].casefold() in {"содержание", "оглавление", "contents",
+                                               "table of contents"}):
+            roles["toc_title"] = name
+            title = record["text"]
+            record["kind"] = "toc"
+        elif match := re.fullmatch(r"(?:toc|оглавление|содержание)\s*([1-9])", name, re.I):
+            level = int(match[1])
+            depth = max(depth, level)
+            roles[f"toc{level}"] = name
+            record["kind"] = "toc"
+    options = {"enabled": bool(toc or depth)}
+    if toc:
+        if match := re.search(r'\\o\s+"?\d-([1-9])', toc, re.I):
+            depth = int(match[1])
+        elif match := re.search(r'\\t\s+"([^"]+)"', toc, re.I):
+            values = re.findall(r"[,;]\s*([1-9])(?=[,;]|$)", match[1])
+            depth = max(map(int, values), default=depth)
+    if depth:
+        options["depth"] = depth
+    if options["enabled"] and title:
+        options["title"] = title
+    return options, roles
+
+
 def inspect_document(path: Path) -> dict:
     doc = read_cover(path)
     body = doc.element.body
@@ -258,4 +291,7 @@ def inspect_document(path: Path) -> dict:
     styles = [dict(style, uses=used[style["id"]]) for style in _describe(doc.styles.element)
               if used[style["id"]]]
     records = list(_records(doc, styles))
-    return dict(styles=styles, sections=_sections(doc), **_body(records))
+    toc, roles = _contents(doc, records)
+    info = _body([r for r in records if r["kind"] != "toc"])
+    info["roles"].update(roles)
+    return dict(styles=styles, sections=_sections(doc), toc=toc, **info)
