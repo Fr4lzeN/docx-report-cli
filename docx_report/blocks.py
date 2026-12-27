@@ -22,7 +22,7 @@ from .charts import insert_chart
 
 
 REFERENCE = re.compile(r"\{\{([a-zA-Z][a-zA-Z0-9_-]*)\}\}")
-UNNUMBERED = {"conclusion", "bibliography"}
+UNNUMBERED = {"conclusion", "bibliography", "appendix"}
 _HEADINGS = {f"h{n}": n - 1 for n in range(1, 10)} | dict.fromkeys(UNNUMBERED, 0)
 HEADING_STYLES = ("Заголовок 1", "Заголовок 2", "Заголовок 3+") + tuple(
     f"Уровень {n}" for n in range(4, 10)

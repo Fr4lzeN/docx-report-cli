@@ -141,3 +141,16 @@ def test_standalone_citations_resolve_only_bibliographic_sources(tmp_path):
     assert all("REF mgsource1" in p._p.xml for p in references)
     with pytest.raises(ValueError, match="citation"):
         make_report(tmp_path, cite, {"equation": {"id": "book", "text": "y=1"}})
+
+
+def test_appendices_follow_the_conclusion_and_appear_in_contents(tmp_path):
+    a = {"appendix": "Приложение А"}
+    b = {"appendix": "Приложение Б"}
+    doc = make_report(tmp_path, "Текст", {"conclusion": "Вывод"}, "Итог", a, "Таблицы", b, "Данные")
+    labels = [p.text.split("\t")[0] for p in doc.paragraphs if p.style.name == "toc 1"]
+    assert labels[-2:] == ["Приложение А", "Приложение Б"]
+    assert doc.paragraphs[-2]._p.pPr.numPr.numId.val == 0
+    with pytest.raises(ValueError, match="нет содержимого"):
+        make_report(tmp_path, "Текст", a, b, "Данные")
+    with pytest.raises(ValueError, match="пуст"):
+        make_report(tmp_path, "Текст", a)

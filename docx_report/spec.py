@@ -10,7 +10,7 @@ from docx.image.exceptions import (
     UnrecognizedImageError, UnexpectedEndOfFileError, InvalidImageStreamError,
 )
 
-from .blocks import REFERENCE
+from .blocks import REFERENCE, _HEADINGS
 from .covers import REPORT_FIELDS, field_name, field_value
 
 
@@ -26,6 +26,7 @@ class Loader(yaml.SafeLoader):
 
 
 _BLOCKS = {
+    "appendix": {"text"},
     "citation": {"id"},
     "bibliography": {"title", "items"},
     "code": {"text", "language"},
@@ -280,11 +281,13 @@ def load_spec(path: Path, profiles: dict) -> dict:
         try:
             block = _block(entry, path.parent)
             kind = block["type"]
+            if kind in _HEADINGS and blocks and blocks[-1]["type"] in _HEADINGS:
+                previous = blocks[-1]["type"]
+                if not previous.startswith("h") or _HEADINGS[kind] <= _HEADINGS[previous]:
+                    raise ValueError("В предыдущем разделе нет содержимого")
             if kind == "bibliography":
                 if sources:
                     raise ValueError("Повтор блока bibliography")
-                if blocks and (blocks[-1]["type"].startswith("h") or blocks[-1]["type"] == "conclusion"):
-                    raise ValueError("В предыдущем разделе нет содержимого")
                 for source in block["items"]:
                     if source["id"] in ids:
                         raise ValueError(f"Повтор id {source['id']}")
@@ -293,8 +296,6 @@ def load_spec(path: Path, profiles: dict) -> dict:
             if kind.startswith("h") or kind == "conclusion":
                 if conclusion:
                     raise ValueError("После вывода нельзя начинать новый раздел")
-                if i > 1 and blocks[-1]["type"].startswith("h") and (kind == "conclusion" or int(kind[1]) <= level):
-                    raise ValueError("В предыдущем разделе нет содержимого")
                 if kind == "conclusion":
                     conclusion = True
                 else:
@@ -320,7 +321,7 @@ def load_spec(path: Path, profiles: dict) -> dict:
             blocks.extend(items)
         except ValueError as exc:
             raise ValueError(f"Блок {i}. {exc}") from exc
-    if blocks[-1]["type"].startswith("h") or blocks[-1]["type"] == "conclusion":
+    if blocks[-1]["type"] in _HEADINGS:
         raise ValueError("Последний раздел пуст")
     if citations - sources:
         raise ValueError(f"Нет источников bibliography для citation {', '.join(sorted(citations - sources))}")
