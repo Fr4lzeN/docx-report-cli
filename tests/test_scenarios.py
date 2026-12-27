@@ -132,3 +132,33 @@ def test_03_external_dotx_maps_four_distinct_roles(cli, tmp_path, department):
     assert [p.style.font.size.pt for p in elements] == [19, 12, 11, 10]
     assert all(p.style.font.name == "Arial" for p in elements)
     assert not elements[0].style.font.all_caps
+
+def cover_profile(tmp_path, fields, **values):
+    return save(tmp_path / "config.yaml", {
+        "covers": {"practical": {"file": "cover.docx", "fields": fields}},
+        "profiles": {"lab": {"cover": "practical", **values}},
+    })
+
+
+def test_04_filled_cover_replaces_split_names_and_table_values(cli, tmp_path):
+    doc = Document()
+    p = doc.add_paragraph("Выполнила Анна ")
+    p.add_run("Тестова").bold = True
+    doc.add_paragraph("Лабораторная №[%s]")
+    cell = doc.add_table(rows=1, cols=1).cell(0, 0)
+    cell.text = "Проверил П. А. Примеров"
+    template = tmp_path / "cover.docx"
+    doc.save(template)
+    original = template.read_bytes()
+    config = cover_profile(tmp_path, {
+        "student": {"find": "Анна Тестова", "replace": "%s"},
+        "teacher": {"find": "Проверил П. А. Примеров", "replace": "Проверил %s"},
+        "number": "Лабораторная №[%s]",
+    }, student="Мария Тестова", teacher="А. Б. Образцов")
+    info = cli("inspect", "cover", template)
+    assert cell.text in info["paragraphs"]
+    doc = materialize(cli, config, report(tmp_path / "task.yaml"))
+    assert doc.paragraphs[0].text == "Выполнила Мария Тестова"
+    assert doc.paragraphs[1].text == "Лабораторная №7"
+    assert doc.tables[0].cell(0, 0).text == "Проверил А. Б. Образцов"
+    assert template.read_bytes() == original
