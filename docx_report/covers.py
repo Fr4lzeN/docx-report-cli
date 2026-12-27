@@ -41,6 +41,10 @@ def field_name(name):
 
 
 def field_value(key, value):
+    if isinstance(value, list):
+        if not value or any(isinstance(item, list) for item in value):
+            raise ValueError(f"Поле {key}. Нужен непустой список строк или чисел")
+        return [field_value(key, item) for item in value]
     if type(value) is int or (type(value) is float and math.isfinite(value)):
         return str(value)
     if isinstance(value, str) and value.strip() and not re.search(r"[\x00-\x08\x0b-\x1f]", value):

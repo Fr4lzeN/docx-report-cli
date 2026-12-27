@@ -90,3 +90,20 @@ def test_rule_fallback_used_only_when_profile_and_defaults_omit_value(tmp_path):
 def test_bad_fallback_rejected(tmp_path, value):
     with pytest.raises(ValueError, match="variant"):
         setup_cover(tmp_path, "{variant}", {"variant": {"default": value}})
+
+
+def test_multiple_students_and_teachers_keep_order_and_breaks(tmp_path):
+    rules = {
+        "student": "{student}",
+        "teacher": {"separator": ", ", "pattern": "Проверили %s"},
+        "group": {"default": ["ПМ-1", "ПМ-2"], "separator": " + "},
+    }
+    settings = setup_cover(tmp_path, "{student} • Проверили %s • {group}", rules,
+                           {"teacher": ["В.", "Г."]}, {"student": ["А.", "Б."]})
+    assert fill(settings) == "А.\nБ. • Проверили В., Г. • ПМ-1 + ПМ-2"
+
+
+@pytest.mark.parametrize("value", [[], ["А.", ""], [["А."]], [None]])
+def test_bad_lists_rejected(tmp_path, value):
+    with pytest.raises(ValueError, match="student"):
+        setup_cover(tmp_path, "{student}", {}, {"student": value})

@@ -55,9 +55,12 @@ def _rule(key, value, pattern):
 
 
 def _options(key, pattern):
-    required, default = True, None
+    required, default, separator = True, None, "\n"
     if isinstance(pattern, dict):
         pattern = pattern.copy()
+        separator = pattern.pop("separator", separator)
+        if not isinstance(separator, str):
+            raise ValueError(f"Поле {key}. Для separator нужна строка")
         if "default" in pattern:
             default = field_value(key, pattern.pop("default"))
         required = pattern.pop("required", True)
@@ -65,35 +68,39 @@ def _options(key, pattern):
             raise ValueError(f"Поле {key}. Для required задайте true или false")
         if set(pattern) == {"pattern"}:
             pattern = pattern["pattern"]
+            if not isinstance(pattern, str):
+                raise ValueError(f"Поле {key}. Для pattern нужна строка")
         elif not pattern:
             pattern = "{" + key + "}"
         elif set(pattern) != {"find", "replace"}:
             raise ValueError(f"Поле {key}. Задайте pattern или пару find и replace")
-    return pattern, required, default
+    return pattern, required, default, separator
 
 
 def validate_patterns(patterns):
     """Check declared rules without opening a title or requiring report values."""
+    _rules({}, patterns, validation=True)
+
+
+def _rules(values, patterns, validation=False):
     if not isinstance(patterns, dict):
         raise ValueError("Для подстановок титула задайте словарь полей")
-    for key, pattern in patterns.items():
-        field_name(key)
-        literal, _, _ = _options(key, pattern)
-        _rule(key, "", literal)
-
-
-def _rules(values, patterns):
-    validate_patterns(patterns)
     rules = {}
     missing = set()
     for key in dict.fromkeys((*values, *patterns)):
-        pattern, required, default = _options(key, patterns.get(key, "{" + key + "}"))
+        field_name(key)
+        rule = patterns.get(key, "{" + key + "}")
+        pattern, required, default, separator = _options(key, rule)
         value = values.get(key, default)
-        if required and (value is None or not str(value).strip()):
+        if value is not None:
+            value = field_value(key, value)
+            if isinstance(value, list):
+                value = separator.join(value)
+        if required and not validation and value is None:
             raise ValueError(f"Заполните обязательное поле титула {key}")
         if required and key in patterns:
             missing.add(key)
-        rules[key] = _rule(key, "" if value is None else str(value), pattern)
+        rules[key] = _rule(key, "" if value is None else value, pattern)
     return rules, missing
 
 
