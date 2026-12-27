@@ -205,6 +205,47 @@ def test_06_same_report_accepts_independent_university_policies(cli, tmp_path):
         assert task.read_bytes() == original
 
 
+def test_07_recover_a_finished_report_without_copying_the_author(cli, tmp_path):
+    examples = tmp_path / "example"
+    cli("examples", "init", examples)
+    sample = tmp_path / "sample.docx"
+    original_config = examples / "university.yaml"
+    original_task = examples / "integrator.yaml"
+    materialize(cli, original_config, original_task).save(sample)
+    before = sample.read_bytes()
+    observed = cli("inspect", "document", sample)
+    config = tmp_path / "new.yaml"
+    details = cli("config", "import", "--sample", sample, "--cover", examples / "title.docx",
+                  "--profile", "lab", "-o", config)
+    draft = read(config)
+    assert "student" in details["missing_fields"]
+    assert read(original_config)["defaults"]["student"] not in str(draft)
+    assert draft["toc"] == observed["toc"]
+    assert draft["captions"] == observed["captions"]
+    profile = draft["profiles"]["lab"]
+    for field in details["missing_fields"]:
+        assert not profile.get(field)
+        profile[field] = "Новые данные"
+    save(config, draft)
+    assert cli("config", "validate", config)["valid"]
+    task = save(examples / "updated.yaml", {**read(original_task), "profile": "lab", "number": 2})
+    rebuilt = tmp_path / "rebuilt.docx"
+    doc = materialize(cli, config, task)
+    doc.save(rebuilt)
+    assert "Новые данные" in "\n".join(p.text for p in doc.paragraphs)
+    comparison = cli("compare", sample, rebuilt)
+    # Word's defaults for a table and the TOC title can become explicit in replace mode.
+    different = {row["path"] for row in comparison["differences"]}
+    assert different <= {"roles.table.size", "roles.toc_title.keep_with_next"}
+    # Preserve the built-in page flow for this sample originally authored in merge mode.
+    draft["styles"]["mode"] = "merge"
+    save(config, draft)
+    materialize(cli, config, task).save(rebuilt)
+    comparison = cli("compare", sample, rebuilt)
+    assert comparison["equal"], comparison["differences"]
+    assert sample.read_bytes() == before
+
+
 @pytest.mark.parametrize("typo,correct", [("profiels", "profiles"), ("themse", "themes")])
 def test_08_invalid_config_provides_enough_context_to_repair(cli, tmp_path, typo, correct):
     config = tmp_path / "course.yaml"
