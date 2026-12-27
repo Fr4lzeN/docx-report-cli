@@ -73,3 +73,20 @@ def test_explicit_student_required_instead_of_builtin_fallback(tmp_path):
 def test_bad_rule_reported_while_reading_config(tmp_path, rule):
     with pytest.raises(ValueError, match="variant"):
         setup_cover(tmp_path, "{variant}", {"variant": rule})
+
+
+def test_rule_fallback_used_only_when_profile_and_defaults_omit_value(tmp_path):
+    rules = {
+        "course": {"default": 2},
+        "variant": {"default": 1, "find": "№7", "replace": "№%s"},
+        "group": {"pattern": "[группа]", "default": "ИВТ-01"},
+    }
+    settings = setup_cover(tmp_path, "{course} • №7 • [группа]", rules,
+                           {"variant": 4}, {"course": 3})
+    assert fill(settings) == "3 • №4 • ИВТ-01"
+
+
+@pytest.mark.parametrize("value", [None, "", {"variant": 7}, float("nan")])
+def test_bad_fallback_rejected(tmp_path, value):
+    with pytest.raises(ValueError, match="variant"):
+        setup_cover(tmp_path, "{variant}", {"variant": {"default": value}})

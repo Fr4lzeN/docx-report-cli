@@ -7,7 +7,7 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from .covers import field_name
+from .covers import field_name, field_value
 
 
 _SLOT = re.compile(r"\[%s\]|%s")
@@ -55,9 +55,11 @@ def _rule(key, value, pattern):
 
 
 def _options(key, pattern):
-    required = True
+    required, default = True, None
     if isinstance(pattern, dict):
         pattern = pattern.copy()
+        if "default" in pattern:
+            default = field_value(key, pattern.pop("default"))
         required = pattern.pop("required", True)
         if not isinstance(required, bool):
             raise ValueError(f"Поле {key}. Для required задайте true или false")
@@ -67,7 +69,7 @@ def _options(key, pattern):
             pattern = "{" + key + "}"
         elif set(pattern) != {"find", "replace"}:
             raise ValueError(f"Поле {key}. Задайте pattern или пару find и replace")
-    return pattern, required
+    return pattern, required, default
 
 
 def validate_patterns(patterns):
@@ -76,7 +78,7 @@ def validate_patterns(patterns):
         raise ValueError("Для подстановок титула задайте словарь полей")
     for key, pattern in patterns.items():
         field_name(key)
-        literal, _ = _options(key, pattern)
+        literal, _, _ = _options(key, pattern)
         _rule(key, "", literal)
 
 
@@ -85,8 +87,8 @@ def _rules(values, patterns):
     rules = {}
     missing = set()
     for key in dict.fromkeys((*values, *patterns)):
-        pattern, required = _options(key, patterns.get(key, "{" + key + "}"))
-        value = values.get(key)
+        pattern, required, default = _options(key, patterns.get(key, "{" + key + "}"))
+        value = values.get(key, default)
         if required and (value is None or not str(value).strip()):
             raise ValueError(f"Заполните обязательное поле титула {key}")
         if required and key in patterns:
