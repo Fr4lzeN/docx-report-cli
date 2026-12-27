@@ -44,7 +44,11 @@ class Settings:
         self.path = _config_path(path)
         root = self.path.parent if self.path else Path.cwd()
         raw = mapping_file(self.path) if self.path else {}
-        _only(raw, ("profiles", "registry", "themes", "covers", "engine", "defaults"),
+        self.data = raw
+        self.version = raw.get("version", 1)
+        if type(self.version) is not int or self.version != 1:
+            raise ValueError(f"Неизвестная версия конфигурации {self.version!r}. Поддерживается version: 1")
+        _only(raw, ("version", "profiles", "registry", "themes", "covers", "engine", "defaults"),
               "Конфигурация")
         self.engine = raw.get("engine", "auto")
         if self.engine not in ("auto", "libreoffice", "word"):
