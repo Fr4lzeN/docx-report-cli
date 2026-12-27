@@ -174,3 +174,27 @@ def test_legacy_city_can_be_required_explicitly(tmp_path):
     assert fill(setup_cover(tmp_path, "{city} {year}", {})) == "Москва 2030"
     with pytest.raises(ValueError, match="city"):
         fill(setup_cover(tmp_path, "{city} {year}", {"city": {"required": True}}))
+
+
+def test_repeated_anonymous_fields_in_different_cells_are_ambiguous():
+    from docx_report.placeholders import fill_cover
+
+    doc = Document()
+    table = doc.add_table(rows=2, cols=1)
+    for row in table.rows:
+        row.cells[0].text = "[%s]"
+    with pytest.raises(ValueError, match="Неоднозначная.*student"):
+        fill_cover(doc, {"student": "Первый"}, {"student": "[%s]"})
+    assert [row.cells[0].text for row in table.rows] == ["[%s]", "[%s]"]
+
+
+def test_context_disambiguates_slots_and_named_fields_can_repeat(tmp_path):
+    rules = {"student": "Автор %s", "teacher": "Руководитель %s"}
+    settings = setup_cover(tmp_path, "Автор %s. Руководитель %s. {title} ({title})",
+                           rules, {"student": "А", "teacher": "Б"})
+    assert fill(settings) == "Автор А. Руководитель Б. Проверка (Проверка)"
+
+
+def test_duplicate_binding_diagnosed_without_opening_cover(tmp_path):
+    with pytest.raises(ValueError, match="Неоднозначная"):
+        setup_cover(tmp_path, "[ФИО]", {"student": "[ФИО]", "teacher": "[ФИО]"})

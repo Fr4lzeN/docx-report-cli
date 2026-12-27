@@ -93,6 +93,7 @@ def _rules(values, patterns, validation=False):
         raise ValueError("Для подстановок титула задайте словарь полей")
     rules = {}
     missing = set()
+    targets = {}
     for key in dict.fromkeys((*values, *patterns)):
         field_name(key)
         rule = patterns.get(key, "{" + key + "}")
@@ -106,7 +107,13 @@ def _rules(values, patterns, validation=False):
             raise ValueError(f"Заполните обязательное поле титула {key}")
         if required and key in patterns:
             missing.add(key)
-        rules[key] = _rule(key, "" if value is None else value, pattern)
+        item = _rule(key, "" if value is None else value, pattern)
+        target = item[:3]
+        if target in targets:
+            raise ValueError(f"Неоднозначная метка полей {targets[target]} и {key}. "
+                             "Уточните контекст в pattern")
+        targets[target] = key
+        rules[key] = item
     return rules, missing
 
 
@@ -132,12 +139,18 @@ def fill_cover(doc: Document, values: dict, patterns: dict | None = None) -> Non
     rules, missing = _rules(values, patterns)
     edits = defaultdict(list)
     unresolved = set()
+    seen_anonymous = set()
     for nodes in _groups(doc):
         text = "".join(node.text for node in nodes)
         matches = []
         for key, (needle, left, right, value) in rules.items():
             pos = text.find(needle)
             while pos >= 0:
+                if _SLOT.fullmatch(needle.strip()):
+                    if key in seen_anonymous:
+                        raise ValueError(f"Неоднозначная метка {needle!r} для {key}. "
+                                         "Добавьте контекст или именованные метки")
+                    seen_anonymous.add(key)
                 matches.append((pos + left, pos + right, key, value))
                 missing.discard(key)
                 pos = text.find(needle, pos + 1)
