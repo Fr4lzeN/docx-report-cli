@@ -57,6 +57,12 @@ def parser():
     compare.add_argument("after", type=Path)
     styles = cmds.add_parser("styles", help="показать имена и ID стилей в DOTX или DOCX")
     styles.add_argument("template", type=Path)
+    preview = cmds.add_parser("preview", help="показать стили профиля в пробных DOCX и PDF")
+    preview.add_argument("--profile", help="по умолчанию первый из конфигурации или navigation")
+    preview.add_argument("--fields", type=Path, help="YAML или JSON с реквизитами титула")
+    preview.set_defaults(pdf=True, force=False, registry=None, style_map=None, styles=None)
+    preview.add_argument("-o", "--output", type=Path, default=Path("preview.docx"))
+    preview.add_argument("--engine", choices=["auto", "word", "libreoffice"])
     for name, help_text in [
         ("profiles", "показать реестр титульников"),
         ("init", "создать заготовку YAML или JSON"),
@@ -152,8 +158,29 @@ def _execute(args):
     if args.action == "init":
         _init(args, profiles)
         return
-    spec = load_spec(args.input, profiles)
-    templates = settings.templates(spec["profile_name"])
+    if args.action == "preview":
+        from .bundle import bundled
+        from .mapping import STYLE_NAMES
+        profile = args.profile or next(iter(settings.links), "navigation")
+        if profile not in profiles:
+            raise ValueError(f"Выберите профиль из списка: {', '.join(profiles)}")
+        args.input = bundled("examples") / "integrator.yaml"
+        spec = load_spec(args.input, profiles)
+        spec.update(profile_name=profile, profile=profiles[profile], title="Предпросмотр оформления")
+        templates = settings.templates(profile)
+        if args.fields:
+            from .covers import REPORT_FIELDS, field_name, field_value
+            for key, value in mapping_file(args.fields).items():
+                field_name(key)
+                if key in REPORT_FIELDS:
+                    raise ValueError(f"Не указывайте {key} в --fields")
+                spec["fields"][key] = field_value(key, value)
+        for role in templates["overrides"]:
+            if role not in STYLE_NAMES:
+                spec["blocks"].insert(-2, dict(type="p", style=role, text=f"Образец абзаца «{role}»."))
+    else:
+        spec = load_spec(args.input, profiles)
+        templates = settings.templates(spec["profile_name"])
     if args.styles:
         templates["styles"] = args.styles
         templates["mapping"] = None

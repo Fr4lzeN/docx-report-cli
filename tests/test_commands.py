@@ -122,3 +122,18 @@ def test_import_exposes_uncertainties(capsys, tmp_path):
                     "--styles", EXAMPLES / "department.dotx", "--profile", "demo", "-o", output)
     assert result["ambiguities"] and "teacher" in result["missing_fields"]
     assert "demo" in output.read_text(encoding="utf-8")
+
+
+def test_style_preview(tmp_path, capsys, monkeypatch):
+    cfg = tmp_path / "cfg.yaml"
+    cfg.write_text("styles: {overrides: {note: {italic: true}}}\n"
+                   "profiles: {custom: {discipline: Optics, teacher: Lecturer}}", encoding="utf-8")
+    def capture(doc, entries, dest, pdf, engine, force):
+        assert pdf and not force and entries
+        assert any(p.style.name == "Report role note" and "note" in p.text for p in doc.paragraphs)
+        assert any("Optics" in p.text for p in doc.paragraphs)
+        return "libreoffice", 5, [3, 4, 5]
+    monkeypatch.setattr("docx_report.cli.publish", capture)
+    result = invoke(capsys, "preview", "--config", cfg, "-o", tmp_path / "sample.docx")
+    assert result["pdf"].endswith("sample.pdf")
+    invoke(capsys, "preview", "--profile", "unknown", status=2)
