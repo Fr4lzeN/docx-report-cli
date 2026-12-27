@@ -69,3 +69,23 @@ def test_extract_body_section_and_page_fields(tmp_path):
     assert sections[1]["paper"] == "A4"
     assert sections[1]["orientation"] == "landscape"
     assert sections[1]["page_numbers"] == {"enabled": True, "position": "footer", "align": "right"}
+
+
+def test_custom_headings_direct_alignment_and_body_roles(tmp_path):
+    doc = Document()
+    doc.add_paragraph("Cover")
+    doc.add_heading("Part one", level=1)
+    style = doc.styles.add_style("Regular text", WD_STYLE_TYPE.PARAGRAPH)
+    para = doc.add_paragraph("A paragraph", style=style)
+    para.paragraph_format.first_line_indent = Cm(1.7)
+    para.runs[0].font.size = Pt(11)
+    doc.add_heading("Details", level=2)
+    doc.add_table(rows=1, cols=1, style="Table Grid")
+    path = tmp_path / "input.docx"
+    doc.save(path)
+    info = inspect_document(path)
+    assert [h["level"] for h in info["headings"]] == [1, 2]
+    assert info["roles"]["p"] == "Regular text"
+    assert info["roles"]["table"].lower() == "table grid"
+    assert info["direct"]["p"]["size"] == 11
+    assert info["direct"]["p"]["first_line_cm"] == pytest.approx(1.7, abs=.002)

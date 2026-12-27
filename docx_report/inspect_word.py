@@ -1,5 +1,8 @@
 """Read formatting from Word files without starting a renderer or editing the source."""
-from collections import Counter
+import re
+from collections import Counter, defaultdict
+
+from docx.table import Table
 from pathlib import Path
 from zipfile import ZipFile, BadZipFile
 
@@ -143,6 +146,74 @@ def _sections(doc):
     return sections
 
 
+def _heading(style, properties):
+    level = properties.get("outline_level")
+    if level is not None:
+        return level if level <= 9 else None
+    match = re.fullmatch(r"(?:heading|заголовок)\\s*([1-9])\\+?", style, re.I)
+    return int(match[1]) if match else None
+
+
+def _records(doc, styles):
+    by_id = {s["id"]: s["properties"] for s in styles}
+    for item in doc.iter_inner_content():
+        style = item.style
+        name = style.element.name_val if style is not None else ""
+        if isinstance(item, Table):
+            if item._tbl.xpath(".//m:oMath"):
+                continue
+            cells = item._tbl.xpath(".//w:tc/w:p/w:pPr/w:pStyle/@w:val")
+            cell = Counter(cells).most_common(1)
+            cell_style = doc.styles.get_by_id(cell[0][0], WD_STYLE_TYPE.PARAGRAPH) if cell else None
+            yield {"kind": "table", "style": name, "text": "",
+                   "cell": cell_style.element.name_val if cell_style else ""}
+            continue
+        direct = _properties(item._p)
+        run = next((r for r in item.runs if r.text.strip()), None)
+        if run is not None:
+            direct.update(_properties(run._r))
+        props = by_id.get(style.style_id, {}) if style is not None else {}
+        drawing = item._p.xpath(".//w:drawing | .//w:pict")
+        if item.text.strip() or drawing:
+            yield {"kind": "figure" if drawing else "p", "style": name,
+                   "text": item.text.strip(), "level": _heading(name, props | direct),
+                   "direct": direct}
+
+
+def _body(records):
+    first = next((i for i, record in enumerate(records) if record.get("level")), 0)
+    headings, ambiguities = [], []
+    counts = defaultdict(Counter)
+    direct = defaultdict(list)
+    for record in records[first:]:
+        role, style = record["kind"], record["style"]
+        if level := record.get("level"):
+            role = f"h{level}"
+            headings.append(dict(level=level, style=style, text=record["text"]))
+        if record.get("cell"):
+            counts["cell"][record["cell"]] += 1
+        if style:
+            counts[role][style] += 1
+            if "direct" in record:
+                direct[role].append(record["direct"])
+    roles = {}
+    for role, counts_by_name in counts.items():
+        ranked = counts_by_name.most_common()
+        if len(ranked) > 1:
+            ambiguities.append(f"Для роли {role} встречаются разные стили: {', '.join(counts_by_name)}")
+            if ranked[0][1] == ranked[1][1]:
+                continue
+        roles[role] = ranked[0][0]
+    # Only consistent direct formatting is a reasonable candidate for global overrides.
+    overrides = {}
+    for role, records_in_role in direct.items():
+        common = {k: v for k, v in records_in_role[0].items()
+                  if all(props.get(k) == v for props in records_in_role)}
+        if common:
+            overrides[role] = common
+    return dict(roles=roles, headings=headings, direct=overrides, ambiguities=ambiguities)
+
+
 def inspect_document(path: Path) -> dict:
     doc = read_cover(path)
     body = doc.element.body
@@ -152,4 +223,5 @@ def inspect_document(path: Path) -> dict:
         used[normal.style_id] += len(body.xpath(".//w:p[not(w:pPr/w:pStyle)]"))
     styles = [dict(style, uses=used[style["id"]]) for style in _describe(doc.styles.element)
               if used[style["id"]]]
-    return dict(styles=styles, sections=_sections(doc))
+    records = list(_records(doc, styles))
+    return dict(styles=styles, sections=_sections(doc), **_body(records))
