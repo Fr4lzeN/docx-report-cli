@@ -22,6 +22,9 @@ def write_config(data, path):
 def register(commands):
     config = commands.add_parser("config", help="создать и проверить конфигурацию")
     actions = config.add_subparsers(dest="operation", required=True)
+    migrate = actions.add_parser("migrate", help="обновить копию старой конфигурации")
+    migrate.add_argument("path", type=Path)
+    migrate.add_argument("-o", "--output", required=True, type=Path)
     show = actions.add_parser("show", help="показать итоговые параметры профиля")
     show.add_argument("--profile", required=True)
     init = actions.add_parser("init", help="сохранить минимальную конфигурацию")
@@ -30,6 +33,8 @@ def register(commands):
 
 
 def execute(args):
+    if args.operation == "migrate":
+        return migrate_config(args.path, args.output)
     if args.operation == "show":
         settings = Settings(args.config)
         if args.profile not in settings.profiles:
@@ -46,3 +51,21 @@ def execute(args):
                          "student": "Анна Тестова", "group": "А-01", "city": "Казань"},
             "profiles": {args.profile: {"discipline": "Оптика", "teacher": "П. А. Тестов"}},
         }, args.path)
+
+
+def migrate_config(source, output):
+    import os
+    data = Settings(source).data
+    data["version"] = 1
+
+    def rebase(container, key):
+        if key in container and not Path(container[key]).expanduser().is_absolute():
+            container[key] = Path(os.path.relpath(
+                source.parent / container[key], output.parent)).as_posix()
+
+    rebase(data, "registry")
+    for group, key in [("themes", "file"), ("covers", "file")]:
+        for entry in data.get(group, {}).values():
+            rebase(entry, key)
+    rebase(data.get("styles", {}), "source")
+    return write_config(data, output)

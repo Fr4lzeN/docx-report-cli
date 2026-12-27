@@ -57,3 +57,11 @@ def test_config_show(capsys):
     result = invoke(capsys, "config", "show", "--profile", "navigation")
     assert result["values"]["discipline"] == "Навигация"
     assert Path(result["templates"]["cover"]).is_file()
+
+
+def test_migration(capsys, tmp_path):
+    source = EXAMPLES / "university.yaml"
+    target = tmp_path / "new/config.json"
+    invoke(capsys, "config", "migrate", source, "-o", target)
+    assert json.loads(target.read_text(encoding="utf-8"))["version"] == 1
+    assert main(["--config", str(target), "check", str(EXAMPLES / "integrator.yaml")]) == 0
