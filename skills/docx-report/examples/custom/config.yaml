@@ -1,0 +1,15 @@
+version: 1
+profiles:
+  lab:
+    discipline: Математика
+    teacher: А. Тестов
+styles:
+  overrides:
+    p: {font: Arial, size: 12, line_spacing: 1.5}
+    note: {based_on: p, italic: true, color: "304F72"}
+layout:
+  margins_cm: {left: 3, right: 2}
+  footer: "Лист {page}"
+toc: {depth: 2}
+captions:
+  figure: {numbering: chapter, format: "Рис. {number} — {caption}"}

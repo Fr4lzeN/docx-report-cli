@@ -1,0 +1,12 @@
+profile: lab
+number: 3
+title: Значения квадратичной функции
+blocks:
+  - h1: Расчёт
+  - "На рисунке {{plot}} показаны три значения функции."
+  - chart:
+      id: plot
+      caption: Квадраты целых чисел
+      categories: [0, 1, 2]
+      series: [{name: "y = x²", values: [0, 1, 4]}]
+  - p: {style: note, text: Линия между точками соединяет расчётные значения.}
