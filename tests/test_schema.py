@@ -57,3 +57,10 @@ def test_cover_replacement_requires_one_slot(value, valid):
     rule = {"find": "Автор А", "replace": value}
     data = {"covers": {"title": {"fields": {"student": rule}}}}
     assert Draft202012Validator(schema("config")).is_valid(data) == valid
+
+
+def test_schema_protects_heading_and_contents_roles():
+    role = Draft202012Validator(block_types()["p"])
+    assert role.is_valid({"text": "A", "style": "note"})
+    for name in ("h1", "h2", "h3", "table", "toc_title", "toc1", "toc2", "toc3"):
+        assert not role.is_valid({"text": "A", "style": name})

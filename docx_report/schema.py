@@ -73,10 +73,11 @@ def config_schema():
 def block_types():
     caption = dict(caption=TEXT, mention=BOOL, id=IDENT)
     text = obj(dict(text=TEXT), "text")
+    reserved = enum("h1", "h2", "h3", "table", "toc_title", "toc1", "toc2", "toc3")
     return {
         **dict.fromkeys(("h1", "h2", "h3", "conclusion", "appendix"), text),
         "heading": obj(dict(level=LEVEL, text=TEXT), "level", "text"),
-        "p": obj(dict(text=TEXT, style=TEXT), "text"),
+        "p": obj(dict(text=TEXT, style={**TEXT, "not": reserved}), "text"),
         "list": obj(dict(ordered=BOOL, start={"type": "integer", "minimum": 1},
                          items=array(TEXT)), "items"),
         "code": obj(dict(text=TEXT, language=TEXT), "text"),
