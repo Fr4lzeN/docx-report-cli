@@ -96,8 +96,25 @@ def _chain(style, by_id, target):
     return reversed(ancestors)
 
 
-def apply_map(doc: Document, styles: Path, mapping: dict[str, str]) -> None:
+def _clear_format(style, root):
+    """Keep local numbering, page flow, tabs and outline levels, remove presentation."""
+    for node in style.xpath("./w:basedOn | ./w:tblStylePr"):
+        style.remove(node)
+    for group, names in _FORMAT.items():
+        local = style.find(qn("w:" + group))
+        if local is None:
+            continue
+        for name in names.split():
+            for item in local.findall(qn("w:" + name)):
+                local.remove(item)
+    for default in root.xpath("./w:docDefaults/w:pPrDefault | ./w:docDefaults/w:rPrDefault"):
+        _copy_format(style, default)
+
+
+def apply_map(doc: Document, styles: Path, mapping: dict[str, str], *, mode="merge") -> None:
     """Overlay explicitly selected styles, resolving names before package-local IDs."""
+    if mode not in ("merge", "replace"):
+        raise ValueError("styles.mode должен быть merge или replace")
     if not isinstance(mapping, dict) or not mapping:
         raise ValueError("Нужен непустой объект соответствий стилей")
     if styles.suffix.lower() not in {".dotx", ".docx"}:
@@ -137,6 +154,8 @@ def apply_map(doc: Document, styles: Path, mapping: dict[str, str]) -> None:
         if target is None:
             raise ValueError(f"В шаблоне отчёта отсутствует стиль «{STYLE_NAMES[key]}»")
         replacement = deepcopy(target)
+        if mode == "replace":
+            _clear_format(replacement, root)
         for layer in _chain(source, by_id, target):
             _copy_format(replacement, layer)
         changes.append((target, replacement))

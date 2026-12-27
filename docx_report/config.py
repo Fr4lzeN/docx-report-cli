@@ -53,18 +53,19 @@ class Settings:
         _only(raw, ("version", "profiles", "registry", "themes", "covers", "engine", "defaults", "styles"),
               "Конфигурация")
         style = raw.get("styles", {})
-        _only(style, ("source", "map"), "styles")
+        _only(style, ("source", "map", "mode"), "styles")
         if "map" in style and (not isinstance(style["map"], dict) or not style["map"]):
             raise ValueError("styles.map должен быть непустым словарём")
         self.style_source = _path(root, style["source"]) if "source" in style else BUILTIN
         self.style_map = style.get("map")
+        self.style_options = {None: style}
         self.engine = raw.get("engine", "auto")
         if self.engine not in ("auto", "libreoffice", "word"):
             raise ValueError("engine должен быть auto, libreoffice или word")
         self.themes = {}
         self.covers = {}
         for collection, options, target in [
-            ("themes", ("file", "map"), self.themes),
+            ("themes", ("file", "map", "mode"), self.themes),
             ("covers", ("file", "fields"), self.covers),
         ]:
             entries = raw.get(collection, {})
@@ -72,11 +73,16 @@ class Settings:
                 raise ValueError(f"{collection} должен быть словарём")
             for key, entry in entries.items():
                 _only(entry, options, key)
+                if collection == "themes":
+                    self.style_options[key] = entry
                 template = _path(root, entry["file"]) if "file" in entry else BUILTIN
                 rules = entry.get(options[1])
                 if rules is not None and not isinstance(rules, dict):
                     raise ValueError(f"Для {key} задайте словарь {options[1]}")
                 target[key] = (template, rules)
+        for name, options in self.style_options.items():
+            if options.get("mode", "merge") not in ("merge", "replace"):
+                raise ValueError(f"{name or 'styles'}.mode должен быть merge или replace")
         self.registry = registry
         if not registry and raw.get("registry") is not None:
             self.registry = _path(root, raw["registry"])
@@ -127,9 +133,11 @@ class Settings:
             if not isinstance(chosen, str) or chosen not in group:
                 raise ValueError(f"Не найден {key} с именем {chosen}")
             return group[chosen]
-        if theme is None and not self.defaults.get("theme"):
+        theme = theme or self.defaults.get("theme")
+        if theme is None:
             styles, mapping = self.style_source, self.style_map
         else:
             styles, mapping = resolve(theme, "theme", self.themes)
         template, patterns = resolve(cover, "cover", self.covers)
-        return dict(styles=styles, mapping=mapping, cover=template, patterns=patterns)
+        return dict(styles=styles, mapping=mapping, cover=template, patterns=patterns,
+                    style_mode=self.style_options[theme].get("mode", "merge"))

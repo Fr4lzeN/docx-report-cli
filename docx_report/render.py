@@ -10,15 +10,19 @@ from pypdf import PdfReader
 
 from .blocks import render_blocks
 from .environment import doctor, soffice
+from .config import BUILTIN
 from .covers import make_document
+from .mapping import apply_map
 from .toc import contents
 
 
-def compose(spec, base, styles, **kwargs):
+def compose(spec, base, styles, *, mapping=None, style_mode="merge", **kwargs):
     params = spec.copy()
     params.pop("profile_name", None)
     blocks = params.pop("blocks")
-    doc = make_document(**params, styles=styles, **kwargs)
+    doc = make_document(**params, styles=styles if mapping is None else BUILTIN, **kwargs)
+    if mapping is not None:
+        apply_map(doc, styles, mapping, mode=style_mode)
     entries = contents(doc, blocks)
     render_blocks(doc, blocks, base)
     return doc, entries

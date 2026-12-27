@@ -41,7 +41,21 @@ def test_profile_theme_supersedes_generic_source(tmp_path):
     assert doc.styles["Заголовок 1"].font.size == Pt(17)
 
 
-@pytest.mark.parametrize("styles", [{"map": {}}, {"map": True}, {"unknown": 1}])
+@pytest.mark.parametrize("styles", [{"map": {}}, {"map": True}, {"unknown": 1}, {"mode": "bad"}])
 def test_invalid_styles(tmp_path, styles):
     with pytest.raises(ValueError, match="styles"):
         build(tmp_path, styles=styles)
+
+
+@pytest.mark.parametrize("mode,expected", [("merge", True), ("replace", None)])
+def test_replace_drops_local_emphasis_but_keeps_list(tmp_path, mode, expected):
+    source = Document()
+    source.styles.add_style("Plain", 1).font.size = Pt(19)
+    source.save(tmp_path / "source.docx")
+    doc = build(tmp_path, styles={"source": "source.docx", "mode": mode, "map": {"h1": "Plain"}})
+    h1 = doc.styles["Заголовок 1"]
+    assert h1.font.bold is expected
+    assert h1.font.all_caps is expected
+    assert h1.font.size == Pt(19)
+    assert h1.element.pPr.numPr.numId.val > 0
+    assert h1.paragraph_format.page_break_before
