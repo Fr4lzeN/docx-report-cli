@@ -1,0 +1,46 @@
+from pathlib import Path
+
+import pytest
+import yaml
+from docx import Document
+
+from docx_report.config import Settings
+from docx_report.covers import make_document
+
+
+def setup_cover(folder: Path, text: str, rules: dict, profile=None, defaults=None):
+    doc = Document()
+    doc.add_paragraph(text)
+    doc.save(folder / "title.docx")
+    config = {
+        "covers": {"new": {"file": "title.docx", "fields": rules}},
+        "defaults": defaults or {},
+        "profiles": {"lab": {"cover": "new", **(profile or {})}},
+    }
+    path = folder / "test.yaml"
+    path.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
+    return Settings(path)
+
+
+def fill(settings):
+    return make_document(settings.profiles["lab"], "7", "Проверка", 2030,
+                         **settings.templates("lab")).paragraphs[0].text
+
+
+def test_declared_fields_support_flat_values_and_override_defaults(tmp_path):
+    settings = setup_cover(tmp_path, "Вариант %s • {курс} • {title}",
+                           {"variant": "Вариант %s", "курс": "{курс}"},
+                           {"variant": 0}, {"курс": 3, "variant": 6})
+    assert fill(settings) == "Вариант 0 • 3 • Проверка"
+    assert "student" not in settings.profiles["lab"]
+
+
+@pytest.mark.parametrize("value", ["", False, float("inf"), {}, "\x00"])
+def test_invalid_profile_value(tmp_path, value):
+    with pytest.raises(ValueError, match="variant"):
+        setup_cover(tmp_path, "{variant}", {"variant": "{variant}"}, {"variant": value})
+
+
+def test_undeclared_profile_keys_catch_typos(tmp_path):
+    with pytest.raises(ValueError, match="varaint"):
+        setup_cover(tmp_path, "{variant}", {"variant": "{variant}"}, {"varaint": 5})

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from .covers import _DEFAULTS, load_registry
+from .covers import PROFILE_FIELDS, REPORT_FIELDS, _DEFAULTS, field_name, field_value, load_registry
 from .spec import Loader
 
 BUILTIN = Path(__file__).with_name("assets") / "cover.docx"
@@ -76,7 +76,15 @@ class Settings:
         profiles = raw.get("profiles", {})
         if not isinstance(defaults, dict) or not isinstance(profiles, dict):
             raise ValueError("В defaults и profiles нужны словари")
-        _only(defaults, (*_DEFAULTS, "teacher", "discipline", "theme", "cover"), "defaults")
+        # A declaration allows a custom key without accepting silent typos in profiles.
+        declared = {name for _, rules in self.covers.values() for name in (rules or {})}
+        for name in declared:
+            field_name(name)
+        extra = declared - PROFILE_FIELDS - REPORT_FIELDS
+        _only(defaults, (*PROFILE_FIELDS, *extra, "theme", "cover"), "defaults")
+        for name, value in defaults.items():
+            if name not in {"theme", "cover"}:
+                field_value(name, value)
         self.links = {}
         fields = {}
         for key, value in profiles.items():
@@ -90,14 +98,14 @@ class Settings:
                     raise ValueError(f"Профиль {key}. Нет шаблона {name}")
             self.links[key] = (theme, cover)
             fields[key] = params
-        self.profiles = load_registry(self.registry, fields)
+        custom = {key for key, (_, cover) in self.links.items()
+                  if cover and self.covers[cover][0] != BUILTIN}
+        self.profiles = load_registry(self.registry, fields, extra_fields=extra,
+                                      custom_profiles=custom)
         for key in self.profiles.keys() - fields.keys():
-            for field in _DEFAULTS:
+            for field in (*_DEFAULTS, *extra):
                 if field in defaults:
-                    val = defaults[field]
-                    if not isinstance(val, str) or not val.strip():
-                        raise ValueError(f"Заполните поле {field} в defaults")
-                    self.profiles[key][field] = val
+                    self.profiles[key][field] = field_value(field, defaults[field])
         self.defaults = defaults
 
     def templates(self, profile):

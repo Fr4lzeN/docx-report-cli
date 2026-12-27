@@ -1,6 +1,8 @@
 """Fill a local cover and import the report styles from a Word template."""
 
 import json
+import math
+import re
 from pathlib import Path
 from textwrap import wrap
 from zipfile import BadZipFile, ZipFile
@@ -28,7 +30,26 @@ _REPORT_STYLES = (
 )
 
 
-def load_registry(path: Path | None = None, overrides=None) -> dict[str, dict]:
+PROFILE_FIELDS = frozenset({"discipline", "teacher", *_DEFAULTS})
+REPORT_FIELDS = frozenset({"number", "title", "year"})
+
+
+def field_name(name):
+    if (not isinstance(name, str) or not re.fullmatch(r"[^\W\d][\w.-]*", name)
+            or name in {"theme", "cover"}):
+        raise ValueError(f"Недопустимое имя реквизита {name!r}")
+
+
+def field_value(key, value):
+    if type(value) is int or (type(value) is float and math.isfinite(value)):
+        return str(value)
+    if isinstance(value, str) and value.strip() and not re.search(r"[\x00-\x08\x0b-\x1f]", value):
+        return value
+    raise ValueError(f"Заполните поле {key}. Нужна строка или число")
+
+
+def load_registry(path: Path | None = None, overrides=None, *, extra_fields=(),
+                  custom_profiles=()) -> dict[str, dict]:
     """Additional profiles replace built-in profiles with the same key."""
     registry = json.loads((_ASSETS / "registry.json").read_text(encoding="utf-8"))
     if path is not None:
@@ -41,15 +62,18 @@ def load_registry(path: Path | None = None, overrides=None) -> dict[str, dict]:
     for key, profile in registry.items():
         if not key.strip() or not isinstance(profile, dict):
             raise ValueError(f"Некорректный профиль титула {key!r}")
-        unknown = set(profile) - {"discipline", "teacher", *_DEFAULTS}
+        unknown = set(profile) - PROFILE_FIELDS - set(extra_fields)
         if unknown:
             raise ValueError(f"Профиль {key!r}: неизвестные поля {', '.join(sorted(unknown))}")
-        profile = _DEFAULTS | profile
-        for field in ("discipline", "teacher", *_DEFAULTS):
-            value = profile.get(field)
-            if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"Профиль {key!r}: заполните поле {field}")
-        registry[key] = profile
+        if key not in custom_profiles:
+            profile = _DEFAULTS | profile
+            for field in ("discipline", "teacher"):
+                if field not in profile:
+                    raise ValueError(f"Профиль {key!r}: заполните поле {field}")
+        registry[key] = {
+            field: field_value(f"{key}.{field}", value)
+            for field, value in profile.items()
+        }
     return registry
 
 
@@ -126,7 +150,9 @@ def make_document(profile: dict, number: str, title: str, year: int, styles: Pat
     else:
         from .mapping import apply_map
         apply_map(doc, styles, mapping)
-    values = _DEFAULTS | profile | {"number": number, "title": title, "year": year}
+    # Never fill a custom cover with built-in demonstration details.
+    values = {} if cover and cover != _ASSETS / "cover.docx" else _DEFAULTS.copy()
+    values.update(profile, number=number, title=title, year=year)
     for paragraph in doc.paragraphs:
         for run in paragraph.runs:
             if run.text == "{title}":
