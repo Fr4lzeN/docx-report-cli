@@ -26,6 +26,7 @@ class Loader(yaml.SafeLoader):
 
 
 _BLOCKS = {
+    "bibliography": {"title", "items"},
     "code": {"text", "language"},
     "list": {"items", "ordered", "start"},
     "heading": {"level", "text"},
@@ -102,6 +103,28 @@ def _chart(data):
     return dict(type="figure", chart=dict(kind=kind, categories=labels, series=lines), **options)
 
 
+def _identifier(value):
+    value = text(value, "id")
+    if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", value):
+        raise ValueError("В id допустимы латинские буквы, цифры, дефис и подчёркивание")
+    return value
+
+
+def _bibliography(data):
+    title = text(data.get("title", "Список литературы"), "title")
+    items = data.get("items")
+    if not isinstance(items, list) or not items:
+        raise ValueError("Для bibliography задайте непустой список items")
+    sources = []
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {"id", "text"}:
+            raise ValueError("Для каждого источника укажите id и text")
+        sources.append(dict(type="source", id=_identifier(item["id"]), text=text(item["text"], "text")))
+    if any("{{" in value or "}}" in value for value in [title, *(s["text"] for s in sources)]):
+        raise ValueError("Поместите ссылку в текстовый абзац")
+    return dict(type="bibliography", text=title, items=sources)
+
+
 def _block(entry, base):
     if isinstance(entry, str):
         entry = {"p": entry}
@@ -125,10 +148,10 @@ def _block(entry, base):
         if type(level) is not int or not 1 <= level <= 9:
             raise ValueError("Для heading укажите целое число level от 1 до 9")
         kind = f"h{level}"
-    if "id" in data and not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", text(data["id"], "id")):
-        raise ValueError("В id допустимы латинские буквы, цифры, дефис и подчёркивание")
     if "id" in data:
-        data["id"] = data["id"].strip()
+        data["id"] = _identifier(data["id"])
+    if kind == "bibliography":
+        return _bibliography(data)
     if not isinstance(data.get("mention", True), bool):
         raise ValueError("Для mention задайте true или false")
     if kind == "equation" and "latex" in data:
@@ -244,12 +267,23 @@ def load_spec(path: Path, profiles: dict) -> dict:
     if not isinstance(item.get("blocks"), list) or not item["blocks"]:
         raise ValueError("В blocks нужен список блоков")
     blocks, ids, refs = [], set(), set()
+    sources = set()
     level = 0
     conclusion = False
     for i, entry in enumerate(item["blocks"], 1):
         try:
             block = _block(entry, path.parent)
             kind = block["type"]
+            if kind == "bibliography":
+                if sources:
+                    raise ValueError("Повтор блока bibliography")
+                if blocks and (blocks[-1]["type"].startswith("h") or blocks[-1]["type"] == "conclusion"):
+                    raise ValueError("В предыдущем разделе нет содержимого")
+                for source in block["items"]:
+                    if source["id"] in ids:
+                        raise ValueError(f"Повтор id {source['id']}")
+                    ids.add(source["id"])
+                    sources.add(source["id"])
             if kind.startswith("h") or kind == "conclusion":
                 if conclusion:
                     raise ValueError("После вывода нельзя начинать новый раздел")
@@ -272,7 +306,9 @@ def load_spec(path: Path, profiles: dict) -> dict:
                 refs.update(REFERENCE.findall(block["text"]))
                 if "{{" in REFERENCE.sub("", block["text"]) or "}}" in REFERENCE.sub("", block["text"]):
                     raise ValueError("Проверьте ссылку {{id}}")
+            items = block.pop("items") if kind == "bibliography" else []
             blocks.append(block)
+            blocks.extend(items)
         except ValueError as exc:
             raise ValueError(f"Блок {i}. {exc}") from exc
     if blocks[-1]["type"].startswith("h") or blocks[-1]["type"] == "conclusion":

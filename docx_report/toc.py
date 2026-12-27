@@ -3,7 +3,7 @@ from docx.enum.text import WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml.ns import qn
 from docx.shared import Twips
 
-from .blocks import _HEADINGS, _w
+from .blocks import HEADING_STYLES, UNNUMBERED, _HEADINGS, _w
 from .layout import check_keys
 
 
@@ -66,14 +66,14 @@ def contents(doc, blocks, options=None):
     width = section.page_width.twips - section.left_margin.twips - section.right_margin.twips
     counts = [0] * depth
     levels = min(depth, max([3] + [_HEADINGS[b["type"]] + 1 for b in items]))
-    names = ["Заголовок 1", "Заголовок 2", "Заголовок 3+"] + [f"Уровень {i}" for i in range(4, 10)]
+    names = HEADING_STYLES
     style_map = ",".join(f"{name},{i}" for i, name in enumerate(names[:levels], 1))
     for index in entries.indexes:
         block = items[index]
         level = _HEADINGS[block["type"]]
         label = block["text"]
         prefix = ""
-        if block["type"] not in ("conclusion", "appendix", "bibliography"):
+        if block["type"] not in UNNUMBERED:
             counts[level] += 1
             counts[level+1:] = [0] * (depth - level - 1)
             prefix = ".".join(map(str, counts[:level+1])) + ". "

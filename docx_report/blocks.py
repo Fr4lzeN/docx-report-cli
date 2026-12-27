@@ -22,11 +22,12 @@ from .charts import insert_chart
 
 
 REFERENCE = re.compile(r"\{\{([a-zA-Z][a-zA-Z0-9_-]*)\}\}")
-_HEADINGS = {f"h{n}": n - 1 for n in range(1, 10)} | {"conclusion": 0}
+UNNUMBERED = {"conclusion", "bibliography"}
+_HEADINGS = {f"h{n}": n - 1 for n in range(1, 10)} | dict.fromkeys(UNNUMBERED, 0)
 HEADING_STYLES = ("Заголовок 1", "Заголовок 2", "Заголовок 3+") + tuple(
     f"Уровень {n}" for n in range(4, 10)
 )
-_SEQUENCES = {"figure": "Figure", "table": "Table", "equation": "Formula"}
+_SEQUENCES = {"figure": "Figure", "table": "Table", "equation": "Formula", "source": "Source"}
 
 
 def _w(tag, **attrs):
@@ -110,7 +111,7 @@ def _heading(doc, block, target, flow=None):
     props = p._p.get_or_add_pPr()
     numbering = props.get_or_add_numPr()
     numbering.get_or_add_ilvl().val = level
-    if kind == "conclusion":
+    if kind in UNNUMBERED:
         numbering.get_or_add_numId().val = 0
         p.paragraph_format.left_indent = Twips(708)
     else:
@@ -386,6 +387,10 @@ def render_blocks(doc: Document, blocks: list[dict], base: Path, *,
             _list(doc, block)
         elif kind == "code":
             _code(doc, block)
+        elif kind == "source":
+            p = doc.add_paragraph(style="3_обычный")
+            targets[i].sequence(p, "source")
+            p.add_run(". " + block["text"])
         elif kind == "p":
             p = _paragraph(doc, block["text"], by_id, block.get("style", "p"))
             if i + 1 < len(blocks) and blocks[i + 1]["type"] == "equation":

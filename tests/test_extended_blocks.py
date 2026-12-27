@@ -119,3 +119,14 @@ def test_native_chart_has_inline_data_and_no_external_link(tmp_path, kind):
     assert not parts[0].rels
     with pytest.raises(ValueError, match="values"):
         make_report(tmp_path, {"chart": chart | {"categories": [1]}})
+
+
+def test_bibliography_uses_bookmarks_and_can_follow_conclusion(tmp_path):
+    sources = [{"id": "a", "text": "Учебник"}, {"id": "b", "text": "Справочник"}]
+    bib = {"bibliography": {"items": sources}}
+    doc = make_report(tmp_path, "Источник [{{b}}].", {"conclusion": "Вывод"}, "Итог", bib)
+    assert [p.text for p in doc.paragraphs[-3:]] == ["Список литературы", "1. Учебник", "2. Справочник"]
+    assert "Источник [2]." in [p.text for p in doc.paragraphs]
+    assert "Список литературы" in [p.text.split("\t")[0] for p in doc.paragraphs if p.style.name == "toc 1"]
+    with pytest.raises(ValueError, match="Повтор id"):
+        make_report(tmp_path, "Текст", {"bibliography": {"items": [sources[0]] * 2}})
