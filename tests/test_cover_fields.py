@@ -23,8 +23,10 @@ def setup_cover(folder: Path, text: str, rules: dict, profile=None, defaults=Non
 
 
 def fill(settings):
+    params = settings.templates("lab")
     return make_document(settings.profiles["lab"], "7", "Проверка", 2030,
-                         **settings.templates("lab")).paragraphs[0].text
+                         params["styles"], params["cover"], params["mapping"],
+                         params["patterns"]).paragraphs[0].text
 
 
 def test_declared_fields_support_flat_values_and_override_defaults(tmp_path):
