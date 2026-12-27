@@ -40,6 +40,10 @@ def _chart_xml(chart):
             _child(_child(series, "marker"), "symbol", "circle")
         _points(series, "cat", chart["categories"])
         _points(series, "val", data["values"])
+        if not bar:
+            _child(series, "smooth", 0)
+    if not bar:
+        _child(graph, "smooth", 0)
     for i, (axis, side) in enumerate([("catAx", "b"), ("valAx", "l")], start=1):
         _child(graph, "axId", i)
         node = _child(plot, axis)

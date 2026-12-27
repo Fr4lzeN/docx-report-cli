@@ -120,6 +120,8 @@ def test_native_chart_has_inline_data_and_no_external_link(tmp_path, kind):
     assert len(doc.inline_shapes) == 2
     root = parse_xml(parts[0].blob)
     assert root.find(".//" + qn(f"c:{kind}Chart")) is not None
+    expected = ["0", "0"] if kind == "line" else []
+    assert [s.get("val") for s in root.iter(qn("c:smooth"))] == expected
     assert list(root.itertext(qn("c:v"))) == ["Высота", "A & B", "2", "1.5", "2"]
     assert not parts[0].rels
     with pytest.raises(ValueError, match="values"):
