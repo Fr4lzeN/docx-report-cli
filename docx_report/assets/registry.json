@@ -1,0 +1,7 @@
+{
+  "navigation": {"discipline": "Навигация", "teacher": "Преподаватель"},
+  "reliability": {"discipline": "Теория надёжности", "teacher": "Преподаватель"},
+  "systems": {"discipline": "Системный анализ", "teacher": "Преподаватель"},
+  "modeling": {"discipline": "Математическое моделирование", "teacher": "Преподаватель"},
+  "control": {"discipline": "Теория управления", "teacher": "Преподаватель"}
+}

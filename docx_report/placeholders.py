@@ -1,0 +1,113 @@
+"""Replace literal cover markers without rebuilding runs or touching field codes."""
+import re
+from collections import defaultdict
+
+from docx.document import Document
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+
+
+_SLOT = re.compile(r"\[%s\]|%s")
+_TEXT = qn("w:t")
+_BOUNDARIES = tuple(qn("w:" + tag) for tag in (
+    "p", "br", "cr", "tab", "fldChar", "drawing", "pict",
+))
+
+
+def _groups(doc):
+    # Traverse only existing parts. Accessing section.header can create a new part.
+    roots = [doc.element.body]
+    for rel in doc.part.rels.values():
+        if rel.reltype in (RT.HEADER, RT.FOOTER) and not rel.is_external:
+            roots.append(rel.target_part.element)
+    for root in roots:
+        nodes = []
+        current = None
+        for node in root.iter(_TEXT, *_BOUNDARIES):
+            paragraph = next(node.iterancestors(qn("w:p")), None)
+            if nodes and (node.tag != _TEXT or paragraph is not current):
+                yield nodes
+                nodes = []
+            if node.tag == _TEXT and node.text:
+                nodes.append(node)
+                current = paragraph
+        if nodes:
+            yield nodes
+
+
+def _rule(key, value, pattern):
+    if isinstance(pattern, dict) and set(pattern) == {"find", "replace"}:
+        find, replace = pattern["find"], pattern["replace"]
+        if (isinstance(find, str) and find.strip() and isinstance(replace, str)
+                and len(_SLOT.findall(replace)) == 1):
+            return find, 0, len(find), _SLOT.sub(lambda _: value, replace)
+        raise ValueError(f"Поле {key}. Задайте текст find и одну метку %s в replace")
+    if not isinstance(pattern, str) or not pattern.strip():
+        raise ValueError(f"Поле {key}. Нужна строка или пара find и replace")
+    slots = list(_SLOT.finditer(pattern))
+    if len(slots) > 1:
+        raise ValueError(f"Поле {key}. В одном образце допустима одна метка %s")
+    start, end = slots[0].span() if slots else (0, len(pattern))
+    return pattern, start, end, value
+
+
+def _write(node, text):
+    # Preserve the surrounding run and its XML siblings, including drawings.
+    parts = re.split(r"(\r\n?|\n|\t)", text)
+    for i, part in enumerate(parts):
+        if i % 2:
+            tag = OxmlElement("w:tab" if part == "\t" else "w:br")
+            node.addnext(tag)
+            node = OxmlElement("w:t")
+            tag.addnext(node)
+        else:
+            node.text = part
+            if part != part.strip():
+                node.set(qn("xml:space"), "preserve")
+
+
+def fill_cover(doc: Document, values: dict, patterns: dict | None = None) -> None:
+    """Resolve all matches on the original text so inserted values are never reparsed."""
+    if patterns is None:
+        patterns = {}
+    if not isinstance(patterns, dict):
+        raise ValueError("Для подстановок титула задайте словарь полей")
+    for key in patterns:
+        if key not in values:
+            raise ValueError(f"Неизвестное поле титула {key!r}")
+    rules = {
+        key: _rule(key, str(value), patterns.get(key, "{" + key + "}"))
+        for key, value in values.items()
+    }
+    missing = set(patterns)
+    edits = defaultdict(list)
+    for nodes in _groups(doc):
+        text = "".join(node.text for node in nodes)
+        matches = []
+        for key, (needle, left, right, value) in rules.items():
+            pos = text.find(needle)
+            while pos >= 0:
+                matches.append((pos + left, pos + right, key, value))
+                missing.discard(key)
+                pos = text.find(needle, pos + 1)
+        matches.sort()
+        for previous, current in zip(matches, matches[1:]):
+            if current[0] < previous[1]:
+                raise ValueError(f"Пересекаются подстановки {previous[2]} и {current[2]}")
+        offset = 0
+        for node in nodes:
+            limit = offset + len(node.text)
+            for start, end, _, value in matches:
+                if start < limit and end > offset:
+                    # Insert once in the run containing the start of the marker.
+                    edits[node].append((max(0, start - offset), end - offset,
+                                        value if offset <= start else ""))
+            offset = limit
+    if missing:
+        raise ValueError(f"В титуле не найдены метки полей {', '.join(sorted(missing))}")
+    for node, changes in edits.items():
+        text = node.text
+        for start, end, value in reversed(changes):
+            text = text[:start] + value + text[end:]
+        _write(node, text)

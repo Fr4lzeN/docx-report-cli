@@ -1,0 +1,111 @@
+"""Resolve profiles, Word templates and mappings relative to their configuration."""
+import os
+from pathlib import Path
+
+import yaml
+
+from .covers import _DEFAULTS, load_registry
+from .spec import Loader
+
+BUILTIN = Path(__file__).with_name("assets") / "cover.docx"
+HOME = Path.home() / ".config" / "docx-report"
+
+
+def mapping_file(path):
+    data = yaml.load(path.read_text(encoding="utf-8-sig"), Loader=Loader)
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} должен содержать объект YAML или JSON")
+    return data
+
+
+def _only(data, keys, label):
+    if not isinstance(data, dict):
+        raise ValueError(f"{label} должен быть словарём")
+    if extra := set(data) - set(keys):
+        raise ValueError(f"{label}. Неизвестные ключи {', '.join(sorted(extra))}")
+
+
+def _path(base, text):
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Укажите путь к файлу шаблона или реестра")
+    return base / Path(text).expanduser()
+
+
+def _config_path(explicit):
+    chosen = explicit or os.environ.get("DOCX_REPORT_CONFIG")
+    if chosen:
+        return None if str(chosen) == "-" else Path(chosen).expanduser()
+    return next((HOME / name for name in ("config.yaml", "config.yml", "config.json")
+                 if (HOME / name).is_file()), None)
+
+
+class Settings:
+    def __init__(self, path=None, registry=None):
+        self.path = _config_path(path)
+        root = self.path.parent if self.path else Path.cwd()
+        raw = mapping_file(self.path) if self.path else {}
+        _only(raw, ("profiles", "registry", "themes", "covers", "engine", "defaults"),
+              "Конфигурация")
+        self.engine = raw.get("engine", "auto")
+        if self.engine not in ("auto", "libreoffice", "word"):
+            raise ValueError("engine должен быть auto, libreoffice или word")
+        self.themes = {}
+        self.covers = {}
+        for collection, options, target in [
+            ("themes", ("file", "map"), self.themes),
+            ("covers", ("file", "fields"), self.covers),
+        ]:
+            entries = raw.get(collection, {})
+            if not isinstance(entries, dict):
+                raise ValueError(f"{collection} должен быть словарём")
+            for key, entry in entries.items():
+                _only(entry, options, key)
+                template = _path(root, entry["file"]) if "file" in entry else BUILTIN
+                rules = entry.get(options[1])
+                if rules is not None and not isinstance(rules, dict):
+                    raise ValueError(f"Для {key} задайте словарь {options[1]}")
+                target[key] = (template, rules)
+        self.registry = registry
+        if not registry and raw.get("registry") is not None:
+            self.registry = _path(root, raw["registry"])
+        defaults = raw.get("defaults", {})
+        profiles = raw.get("profiles", {})
+        if not isinstance(defaults, dict) or not isinstance(profiles, dict):
+            raise ValueError("В defaults и profiles нужны словари")
+        _only(defaults, (*_DEFAULTS, "teacher", "discipline", "theme", "cover"), "defaults")
+        self.links = {}
+        fields = {}
+        for key, value in profiles.items():
+            if not isinstance(value, dict):
+                raise ValueError(f"Задайте поля профиля {key}")
+            params = defaults | value
+            theme = params.pop("theme", None)
+            cover = params.pop("cover", None)
+            for name, group in [(theme, self.themes), (cover, self.covers)]:
+                if name is not None and (not isinstance(name, str) or name not in group):
+                    raise ValueError(f"Профиль {key}. Нет шаблона {name}")
+            self.links[key] = (theme, cover)
+            fields[key] = params
+        self.profiles = load_registry(self.registry, fields)
+        for key in self.profiles.keys() - fields.keys():
+            for field in _DEFAULTS:
+                if field in defaults:
+                    val = defaults[field]
+                    if not isinstance(val, str) or not val.strip():
+                        raise ValueError(f"Заполните поле {field} в defaults")
+                    self.profiles[key][field] = val
+        self.defaults = defaults
+
+    def templates(self, profile):
+        theme, cover = self.links.get(profile, (None, None))
+
+        def resolve(name, key, group):
+            chosen = name or self.defaults.get(key)
+            if chosen is None:
+                return BUILTIN, None
+            if not isinstance(chosen, str) or chosen not in group:
+                raise ValueError(f"Не найден {key} с именем {chosen}")
+            return group[chosen]
+        styles, mapping = resolve(theme, "theme", self.themes)
+        template, patterns = resolve(cover, "cover", self.covers)
+        return dict(styles=styles, mapping=mapping, cover=template, patterns=patterns)

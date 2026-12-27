@@ -1,0 +1,121 @@
+"""Compute real page numbers in an isolated document, then publish the outputs."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from docx import Document
+from pypdf import PdfReader
+
+from .blocks import render_blocks
+from .covers import make_document
+from .toc import contents
+
+
+def compose(spec, base, styles, **kwargs):
+    params = spec.copy()
+    params.pop("profile_name", None)
+    blocks = params.pop("blocks")
+    doc = make_document(**params, styles=styles, **kwargs)
+    entries = contents(doc, blocks)
+    render_blocks(doc, blocks, base)
+    return doc, entries
+
+
+def _call(command):
+    result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    if result.returncode:
+        raise ValueError((result.stderr or result.stdout).strip() or "Ошибка подготовки страниц")
+
+
+def _word(path, entries):
+    script = Path(__file__).with_name("assets") / "word.applescript"
+    _call(["/usr/bin/osascript", str(script), str(path), str(path.with_suffix(".pdf"))])
+    doc = Document(path)
+    pages = [p.text.rsplit("\t", 1)[-1] for p in doc.paragraphs
+             if p.style and p.style.name in {"toc 1", "toc 2", "toc 3"}]
+    if len(pages) != len(entries) or not all(n.isdigit() for n in pages):
+        raise ValueError("Word не обновил все номера страниц в содержании")
+    return list(map(int, pages))
+
+
+def _outline(pdf, items):
+    for item in items:
+        if isinstance(item, list):
+            yield from _outline(pdf, item)
+        else:
+            yield item.title, pdf.get_destination_page_number(item) + 1
+
+
+def _libreoffice(doc, path, entries):
+    office = (shutil.which("soffice") or os.getenv("DOCX_REPORT_SOFFICE")
+              or "/Applications/LibreOffice.app/Contents/MacOS/soffice")
+    if not Path(office).is_file():
+        raise ValueError("Для расчёта страниц требуется Microsoft Word на Mac или soffice в PATH")
+    profile = (path.parent / "lo").as_uri()
+    for _ in range(3):
+        pdfpath = path.with_suffix(".pdf")
+        pdfpath.unlink(missing_ok=True)
+        _call([office, f"-env:UserInstallation={profile}", "--headless", "--convert-to",
+               "pdf", "--outdir", str(path.parent), str(path)])
+        pdf = PdfReader(pdfpath)
+        headings = list(_outline(pdf, pdf.outline))[-len(entries):]
+        if len(headings) != len(entries):
+            raise ValueError("LibreOffice не нашёл все разделы в документе")
+        stable = True
+        for (text, element), (label, page) in zip(entries, headings):
+            if not " ".join(label.casefold().split()).endswith(" ".join(text.casefold().split())):
+                raise ValueError(f"В PDF не найден заголовок «{text}»")
+            if element.text != str(page):
+                stable = False
+                element.text = str(page)
+        if stable:
+            return [n for _, n in headings]
+        doc.save(path)
+    raise ValueError("После трёх пересчётов нумерация страниц продолжает меняться")
+
+
+def publish(doc, entries, destination, pdf, engine, force):
+    destination = destination.absolute()
+    if destination.suffix.lower() != ".docx":
+        raise ValueError("Итоговый файл должен иметь расширение .docx")
+    targets = [destination]
+    if pdf:
+        targets.append(destination.with_suffix(".pdf"))
+    for dest in targets:
+        if dest.is_symlink() or (dest.exists() and not dest.is_file()):
+            raise ValueError(f"Недопустимый путь {dest}")
+        if dest.exists() and not force:
+            raise ValueError(f"Уже существует {dest}. Укажите другой путь или --force")
+        if dest.with_name("~$" + dest.name[2:]).exists() or dest.with_name("~$" + dest.name).exists():
+            raise ValueError(f"Файл может быть открыт в Word. Закройте {dest.name}")
+    destination.parent.mkdir(exist_ok=True, parents=True)
+    if engine == "auto":
+        engine = "libreoffice"
+        if not (shutil.which("soffice") or os.getenv("DOCX_REPORT_SOFFICE")
+                or Path("/Applications/LibreOffice.app").exists()):
+            engine = "word" if Path("/Applications/Microsoft Word.app").exists() else "libreoffice"
+    # Same volume as target. Use exclusive link creation to avoid replacing a file
+    # another process may have published while the renderer was running.
+    with TemporaryDirectory(prefix="report-", dir=destination.parent) as temp:
+        path = Path(temp).resolve() / f"report{uuid4().hex}.docx"
+        doc.save(path)
+        if engine == "word":
+            pages = _word(path, entries)
+        else:
+            pages = _libreoffice(doc, path, entries)
+        pdfdoc = PdfReader(path.with_suffix(".pdf"))
+        total = len(pdfdoc.pages)
+        if pages[0] < 3 or pages[-1] > total or pages != sorted(pages):
+            raise ValueError("Номера страниц содержания не согласуются с PDF")
+        if "СОДЕРЖАНИЕ" not in "".join(pdfdoc.pages[1].extract_text().upper().split()):
+            raise ValueError("Содержание не начинается на второй странице. Проверьте длину титула")
+        for target in targets:
+            source = path.with_suffix(target.suffix.lower())
+            if force:
+                source.replace(target)
+            else:
+                os.link(source, target)
+    return engine, total, pages

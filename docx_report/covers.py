@@ -1,0 +1,135 @@
+"""Fill a local cover and import the report styles from a Word template."""
+
+import json
+from pathlib import Path
+from textwrap import wrap
+from zipfile import BadZipFile, ZipFile
+
+from docx import Document as open_document
+from docx.document import Document
+from docx.oxml import parse_xml
+from docx.oxml.ns import qn
+from lxml.etree import XMLSyntaxError
+
+
+_ASSETS = Path(__file__).with_name("assets")
+_DEFAULTS = {
+    "institution": "Университет",
+    "department": "Кафедра",
+    "city": "Москва",
+    "student": "Студент",
+    "group": "А-01",
+    "reviewer_label": "Работу проверил:",
+}
+_REPORT_STYLES = (
+    "Заголовок 1", "Заголовок 2", "Заголовок 3+", "Заголовок не в содержании",
+    "3_обычный", "Основной текст", "6_рисунок", "Иллюстрации",
+    "Надпись таблицы", "Содержание таблицы", "Table Grid2", "toc 1", "toc 2", "toc 3",
+)
+
+
+def load_registry(path: Path | None = None, overrides=None) -> dict[str, dict]:
+    """Additional profiles replace built-in profiles with the same key."""
+    registry = json.loads((_ASSETS / "registry.json").read_text(encoding="utf-8"))
+    if path is not None:
+        extra = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(extra, dict):
+            raise ValueError(f"{path}: нужен JSON-объект с профилями по ключам")
+        registry.update(extra)
+
+    registry.update(overrides or {})
+    for key, profile in registry.items():
+        if not key.strip() or not isinstance(profile, dict):
+            raise ValueError(f"Некорректный профиль титула {key!r}")
+        unknown = set(profile) - {"discipline", "teacher", *_DEFAULTS}
+        if unknown:
+            raise ValueError(f"Профиль {key!r}: неизвестные поля {', '.join(sorted(unknown))}")
+        profile = _DEFAULTS | profile
+        for field in ("discipline", "teacher", *_DEFAULTS):
+            value = profile.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"Профиль {key!r}: заполните поле {field}")
+        registry[key] = profile
+    return registry
+
+
+def _import_styles(doc: Document, path: Path) -> None:
+    try:
+        with ZipFile(path) as template:
+            source = parse_xml(template.read("word/styles.xml"))
+    except (BadZipFile, KeyError, XMLSyntaxError) as error:
+        raise ValueError(f"Не удалось прочитать стили Word из {path}") from error
+    if source.tag != qn("w:styles"):
+        raise ValueError(f"В {path} нет таблицы стилей Word")
+
+    incoming = {s.name_val: s for s in source.style_lst}
+    target = {s.name_val: s for s in doc.styles.element.style_lst}
+    missing = [name for name in _REPORT_STYLES if name not in incoming]
+    if missing:
+        raise ValueError(f"В {path} нет стилей: {', '.join(missing)}")
+
+    # IDs are local to the package. Bind dependencies by name, and keep the
+    # native multilevel lists already associated with the corresponding styles.
+    ids = {s.styleId: target[name].styleId for name, s in incoming.items() if name in target}
+    lists = {"0": "0"}
+    for name in _REPORT_STYLES:
+        original = incoming[name].xpath("./w:pPr/w:numPr/w:numId/@w:val")
+        native = target[name].xpath("./w:pPr/w:numPr/w:numId/@w:val")
+        if native and native[0] != "0":
+            if not original or original[0] == "0":
+                raise ValueError(f"В {path} нет нумерации у стиля «{name}»")
+            lists[original[0]] = native[0]
+
+    for name in _REPORT_STYLES:
+        style, local = incoming[name], target[name]
+        if style.type != local.type:
+            raise ValueError(f"В {path} изменён тип стиля «{name}»")
+        style.styleId = local.styleId
+        for ref in style.xpath("./w:basedOn | ./w:link | ./w:next | .//w:numId"):
+            mapping = lists if ref.tag == qn("w:numId") else ids
+            value = ref.get(qn("w:val"))
+            if value not in mapping:
+                raise ValueError(f"Не найдена зависимость {value!r} стиля «{name}» в {path}")
+            ref.set(qn("w:val"), mapping[value])
+        for tag in style.xpath("./w:rsid | ./w:rPr/w:lang"):
+            tag.getparent().remove(tag)
+        # Preserve the local language before Word's extension tags (e.g. ligatures).
+        for lang in local.xpath("./w:rPr/w:lang"):
+            style.get_or_add_rPr().insert(lang.getparent().index(lang), lang)
+        doc.styles.element.replace(local, style)
+
+
+def _fit_title(paragraph, title: str) -> None:
+    # PR8 trades one empty line below the title for a second line of text.
+    # Let Word wrap the title itself. Estimate only how many spacers to keep.
+    lines = sum(len(wrap(line, width=64)) or 1 for line in title.split("\n"))
+    spacers = paragraph._p.xpath(
+        "following-sibling::w:p[position() <= 2 and not(w:r) and not(w:pPr/w:sectPr)]"
+    )
+    for spacer in spacers[::-1][:lines - 1]:
+        spacer.getparent().remove(spacer)
+
+
+def make_document(profile: dict, number: str, title: str, year: int, styles: Path,
+                  cover: Path | None = None, mapping: dict | None = None,
+                  patterns: dict | None = None) -> Document:
+    """Return a fresh document ready for content in its second section."""
+    from .placeholders import fill_cover
+    if cover and cover != _ASSETS / "cover.docx":
+        from .title_template import open_cover
+        doc = open_cover(cover)
+    else:
+        doc = open_document(_ASSETS / "cover.docx")
+    if mapping is None:
+        if styles != _ASSETS / "cover.docx":
+            _import_styles(doc, styles)
+    else:
+        from .mapping import apply_map
+        apply_map(doc, styles, mapping)
+    values = _DEFAULTS | profile | {"number": number, "title": title, "year": year}
+    for paragraph in doc.paragraphs:
+        for run in paragraph.runs:
+            if run.text == "{title}":
+                _fit_title(paragraph, title)
+    fill_cover(doc, values, patterns)
+    return doc

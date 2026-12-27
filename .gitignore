@@ -1,0 +1,15 @@
+.venv/
+.pytest_cache/
+__pycache__/
+*.egg-info/
+*.pyc
+dist/
+build/
+*.docx
+*.dotx
+*.pdf
+!docx_report/assets/cover.docx
+!examples/title.docx
+!examples/department.dotx
+~$*
+.DS_Store

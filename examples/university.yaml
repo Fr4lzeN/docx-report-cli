@@ -1,0 +1,26 @@
+engine: libreoffice
+themes:
+  department:
+    file: department.dotx
+    map:
+      h1: Раздел кафедры
+      p: Текст курсовой
+covers:
+  practical:
+    file: title.docx
+    fields:
+      number: "Работа №[%s]"
+      discipline: "Дисциплина «%s»"
+      student: "Выполнил: %s"
+      teacher: "Проверил: %s"
+defaults:
+  theme: department
+  cover: practical
+  institution: Технический университет
+  department: Кафедра управления
+  student: А. А. Студентов
+  group: А-01
+profiles:
+  navigation:
+    discipline: Навигация
+    teacher: Б. Б. Преподаватель

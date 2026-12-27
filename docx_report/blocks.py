@@ -1,0 +1,240 @@
+"""Render the body of a report using the paragraph and list styles in the template."""
+
+import re
+from collections import Counter
+from contextlib import contextmanager
+from dataclasses import dataclass
+from math import sqrt
+from pathlib import Path
+
+from docx.document import Document
+from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Cm, Emu, Pt, Twips
+
+
+REFERENCE = re.compile(r"\{\{([a-zA-Z][a-zA-Z0-9_-]*)\}\}")
+_HEADINGS = {"h1": 0, "h2": 1, "h3": 2, "conclusion": 0}
+_SEQUENCES = {"figure": "Figure", "table": "Table", "equation": "Formula"}
+
+
+def _w(tag, **attrs):
+    return OxmlElement("w:" + tag, {qn("w:" + key): str(value) for key, value in attrs.items()})
+
+
+@dataclass(frozen=True)
+class _Target:
+    name: str
+    bookmark_id: int
+    number: int
+
+    @contextmanager
+    def bookmark(self, p):
+        p._p.append(_w("bookmarkStart", id=self.bookmark_id, name=self.name))
+        yield
+        p._p.append(_w("bookmarkEnd", id=self.bookmark_id))
+
+    def sequence(self, p, kind):
+        with self.bookmark(p):
+            _field(p, f"SEQ {_SEQUENCES[kind]} \\* ARABIC", self.number)
+
+    def reference(self, p):
+        _field(p, f"REF {self.name} \\h", self.number)
+
+
+def _field(p, instruction, number):
+    p.add_run()._r.append(_w("fldChar", fldCharType="begin"))
+    code = _w("instrText")
+    code.set(qn("xml:space"), "preserve")
+    code.text = f" {instruction} "
+    p.add_run()._r.append(code)
+    p.add_run()._r.append(_w("fldChar", fldCharType="separate"))
+    p.add_run(str(number))
+    p.add_run()._r.append(_w("fldChar", fldCharType="end"))
+
+
+def _heading(doc, block, target):
+    kind = block["type"]
+    level = _HEADINGS[kind]
+    p = doc.add_paragraph(style=("Заголовок 1", "Заголовок 2", "Заголовок 3+")[level])
+    p.paragraph_format.keep_together = True
+    # The supplied "Заголовок 3+" style defaults to list level 9 and has no outline level.
+    props = p._p.get_or_add_pPr()
+    numbering = props.get_or_add_numPr()
+    numbering.get_or_add_ilvl().val = level
+    if kind == "conclusion":
+        numbering.get_or_add_numId().val = 0
+        p.paragraph_format.left_indent = Twips(708)
+    else:
+        numbering.get_or_add_numId().val = doc.styles["Заголовок 1"].element.pPr.numPr.numId.val
+    props.append(_w("outlineLvl", val=level))
+    with target.bookmark(p):
+        p.add_run(block["text"])
+
+
+def _paragraph(doc, text, by_id):
+    p = doc.add_paragraph(style="3_обычный")
+    pos = 0
+    for match in REFERENCE.finditer(text):
+        if match.start() > pos:
+            p.add_run(text[pos:match.start()])
+        by_id[match[1]].reference(p)
+        pos = match.end()
+    if pos < len(text):
+        p.add_run(text[pos:])
+    return p
+
+
+def _mention(doc, kind, target):
+    p = doc.add_paragraph("См. рисунок " if kind == "figure" else "См. таблицу ", style="3_обычный")
+    p.paragraph_format.keep_with_next = True
+    target.reference(p)
+    p.add_run(".")
+
+
+def _caption(doc, block, target):
+    table = block["type"] == "table"
+    p = doc.add_paragraph(style="Надпись таблицы" if table else "Иллюстрации")
+    p.paragraph_format.keep_together = True
+    p.paragraph_format.keep_with_next = table
+    p.add_run("Таблица " if table else "Рисунок ")
+    target.sequence(p, block["type"])
+    p.add_run(" — " + block["caption"])
+
+
+def _text_width(section):
+    return section.page_width - section.left_margin - section.right_margin
+
+
+def _figure(doc, block, base, target):
+    p = doc.add_paragraph(style="6_рисунок")
+    p.paragraph_format.keep_together = True
+    p.paragraph_format.keep_with_next = True
+    picture = p.add_run().add_picture(str(base / block["path"]))
+    picture._inline.docPr.set("descr", block["caption"])
+    section = doc.sections[-1]
+    width = Cm(block["width_cm"]) if "width_cm" in block else picture.width
+    # Leave room for the lead-in, the caption and paragraph spacing on portrait illustrations.
+    height = section.page_height - section.top_margin - section.bottom_margin - Cm(4)
+    scale = min(width / picture.width, _text_width(section) / picture.width, height / picture.height)
+    picture.width = Emu(round(picture.width * scale))
+    picture.height = Emu(round(picture.height * scale))
+    _caption(doc, block, target)
+
+
+def _grid(doc, weights, style=None):
+    table = doc.add_table(rows=0, cols=len(weights), style=style)
+    table.autofit = False
+    width = table._tbl.tblPr.find(qn("w:tblW"))
+    width.set(qn("w:type"), "pct")
+    width.set(qn("w:w"), "5000")
+    available = Emu(_text_width(doc.sections[-1])).twips
+    total = sum(weights)
+    widths = [round(available * weight / total) for weight in weights]
+    widths[-1] += available - sum(widths)
+    for col, value in zip(table.columns, widths):
+        col.width = Twips(value)
+    return table
+
+
+def _table(doc, block, target):
+    _caption(doc, block, target)
+    data = [block["headers"], *block["rows"]]
+    # Give longer entries more space without letting a single outlier squeeze other columns.
+    weights = [sqrt(max(5, min(60, max(map(len, col))))) for col in zip(*data)]
+    table = _grid(doc, weights, style="Table Grid2")
+    for i, values in enumerate(data):
+        row = table.add_row()
+        props = row._tr.get_or_add_trPr()
+        props.append(_w("cantSplit"))
+        if i == 0:
+            props.append(_w("tblHeader"))
+        for cell, text in zip(row.cells, values):
+            p = cell.paragraphs[0]
+            p.style = "Содержание таблицы"
+            p.paragraph_format.keep_with_next = i == 0
+            p.add_run(text)
+
+
+def _equation(doc, text, target, previous):
+    if previous == "table":
+        # Word can merge adjacent tables, carrying grid lines over to the equation.
+        spacer = doc.add_paragraph().paragraph_format
+        spacer.line_spacing = Pt(1)
+        spacer.space_before = spacer.space_after = Pt(0)
+        spacer.keep_with_next = True
+    table = doc.tables[-1] if previous == "equation" else _grid(doc, (588, 3824, 588))
+    row = table.add_row()
+    row._tr.get_or_add_trPr().append(_w("cantSplit"))
+    for cell in row.cells:
+        cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+        p = cell.paragraphs[0]
+        p.style = "3_обычный"
+        p.paragraph_format.first_line_indent = Pt(0)
+        p.paragraph_format.keep_together = True
+
+    middle = row.cells[1].paragraphs[0]
+    middle.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    math = OxmlElement("m:oMathPara")
+    equation = OxmlElement("m:oMath")
+    run = OxmlElement("m:r")
+    props = OxmlElement("m:rPr")
+    props.append(OxmlElement("m:sty", {qn("m:val"): "p"}))
+    run.append(props)
+    font = _w("rPr")
+    font.append(_w("rFonts", ascii="Cambria Math", hAnsi="Cambria Math"))
+    run.append(font)
+    content = OxmlElement("m:t", {qn("xml:space"): "preserve"})
+    content.text = text
+    run.append(content)
+    equation.append(run)
+    math.append(equation)
+    middle._p.append(math)
+
+    number = row.cells[2].paragraphs[0]
+    number.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    number.add_run("(")
+    target.sequence(number, "equation")
+    number.add_run(")")
+
+
+def render_blocks(doc: Document, blocks: list[dict], base: Path) -> None:
+    """Append validated report blocks to a document with the cover and TOC already in place."""
+    last_id = max(map(int, doc.element.xpath(".//w:bookmarkStart/@w:id")), default=0)
+    counts = Counter()
+    targets = {}
+    by_id = {}
+    mentioned = set()
+    # Resolve forward references and cache all numbers before writing any paragraphs.
+    for i, block in enumerate(blocks):
+        kind = block["type"]
+        if kind == "p":
+            mentioned.update(REFERENCE.findall(block["text"]))
+            continue
+        group = "h" if kind in _HEADINGS else kind
+        counts[group] += 1
+        name = f"mg{group}{counts[group]}"
+        targets[i] = _Target(name, last_id + i + 1, counts[group])
+        if "id" in block:
+            by_id[block["id"]] = targets[i]
+
+    for i, block in enumerate(blocks):
+        kind = block["type"]
+        if kind in _HEADINGS:
+            _heading(doc, block, targets[i])
+        elif kind == "p":
+            p = _paragraph(doc, block["text"], by_id)
+            if i + 1 < len(blocks) and blocks[i + 1]["type"] == "equation":
+                p.paragraph_format.keep_with_next = True
+        elif kind == "equation":
+            previous = blocks[i - 1]["type"] if i else None
+            _equation(doc, block["text"], targets[i], previous)
+        elif kind in ("figure", "table"):
+            if block.get("mention", True) and block.get("id") not in mentioned:
+                _mention(doc, kind, targets[i])
+            if kind == "figure":
+                _figure(doc, block, base, targets[i])
+            else:
+                _table(doc, block, targets[i])
