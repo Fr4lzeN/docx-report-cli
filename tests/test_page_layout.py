@@ -55,3 +55,22 @@ def test_body_margins_and_indent(tmp_path):
 def test_margins_must_leave_content_space(tmp_path, margins):
     with pytest.raises(ValueError, match="margins_cm"):
         report(tmp_path, layout={"margins_cm": margins})
+
+
+def test_custom_bands_are_isolated_from_cover(tmp_path):
+    doc, _ = report(tmp_path, layout={"header": "Физика", "footer": "Стр. {page}."})
+    cover, body = doc.sections
+    assert cover.header.paragraphs[0].text == ""
+    assert body.header.paragraphs[0].text == "Физика"
+    footer = body.footer.paragraphs[0]
+    assert footer.text == "Стр. ."
+    assert footer._p.xpath(".//w:instrText/text()") == ["PAGE"]
+    assert not body.different_first_page_header_footer
+
+
+@pytest.mark.parametrize("layout", [
+    {"header": "{page}", "footer": "{page}"}, {"footer": "{typo}"}, {"header": 42}
+])
+def test_custom_band_validation(tmp_path, layout):
+    with pytest.raises(ValueError, match="page"):
+        report(tmp_path, layout=layout)
