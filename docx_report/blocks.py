@@ -16,7 +16,6 @@ from docx.oxml.ns import nsdecls, qn
 from docx.shared import Cm, Emu, Pt, Twips
 
 from .style_options import role_style
-from .layout import add_section
 from .captions import caption_formats
 from .charts import insert_chart
 from .layout import add_section

@@ -141,8 +141,8 @@ def _execute(args):
         templates["mapping"] = mapping_file(args.style_map)
     doc, entries = compose(spec, args.input.parent, **templates)
     if args.action == "check":
-        _emit(args, {"blocks": len(spec["blocks"]), "headings": len(entries)},
-              f"Проверено блоков {len(spec['blocks'])}, заголовков {len(entries)}")
+        _emit(args, {"blocks": len(spec["blocks"]), "headings": entries.total},
+              f"Проверено блоков {len(spec['blocks'])}, заголовков {entries.total}")
         return
     dest = args.output or args.input.with_suffix(".docx")
     inputs = [args.input, settings.path, settings.registry, args.style_map,
@@ -154,7 +154,7 @@ def _execute(args):
     if args.pdf:
         paths["pdf"] = dest.with_suffix(".pdf").absolute()
     _emit(args, dict(engine=engine, pages=total, sections=pages, **paths),
-          f"{engine} · страниц {total} · разделов {len(pages)}\n" +
+          f"{engine} · страниц {total} · заголовков в оглавлении {len(pages)}\n" +
           "\n".join(map(str, paths.values())))
 
 

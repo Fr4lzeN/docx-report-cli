@@ -88,3 +88,10 @@ def test_field_hints(tmp_path, capsys):
     assert "year: 2026" in invoke(capsys, "check", spec, status=2)["error"]
     spec.write_text("profils: {}", encoding="utf-8")
     assert "profiles" in invoke(capsys, "config", "validate", spec, status=2)["error"]
+
+
+def test_check_counts_hidden_headings(capsys, tmp_path):
+    config = tmp_path / "c.yaml"
+    config.write_text("toc: {enabled: false}", encoding="utf-8")
+    assert main(["--config", str(config), "check", str(EXAMPLES / "integrator.yaml"), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["headings"] == 5
