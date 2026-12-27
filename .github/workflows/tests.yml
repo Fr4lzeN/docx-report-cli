@@ -27,7 +27,6 @@ jobs:
       - run: docx-report examples init demo
       - run: docx-report --config demo/university.yaml check demo/integrator.yaml
 
-
   render:
     runs-on: ubuntu-latest
     env:
@@ -39,7 +38,7 @@ jobs:
           python-version: "3.13"
       - run: sudo apt-get update && sudo apt-get install -y libreoffice-writer fonts-liberation
       - run: python -m pip install ".[test]"
-      - run: python -m pytest -q tests/test_scenarios.py
+      - run: python -m pytest -q tests/test_scenarios.py tests/test_body_structure.py
       - run: docx-report preview --config examples/university.yaml --engine libreoffice
       - run: docx-report build examples/integrator.yaml --pdf --engine libreoffice -o out/sample.docx
 
