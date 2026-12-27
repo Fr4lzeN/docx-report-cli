@@ -11,6 +11,7 @@ from docx.image.exceptions import (
 )
 
 from .blocks import REFERENCE
+from .covers import REPORT_FIELDS, field_name, field_value
 
 
 class Loader(yaml.SafeLoader):
@@ -107,12 +108,20 @@ def load_spec(path: Path, profiles: dict) -> dict:
     item = yaml.load(path.read_text(encoding="utf-8-sig"), Loader=Loader)
     if not isinstance(item, dict):
         raise ValueError("Нужен объект с полями profile, number, title и blocks")
-    extra = set(item) - {"profile", "number", "title", "year", "blocks"}
+    extra = set(item) - {"profile", "number", "title", "year", "blocks", "fields"}
     if extra:
         raise ValueError(f"Неизвестные поля — {', '.join(sorted(extra))}")
     key = text(item.get("profile"), "profile")
     if key not in profiles:
         raise ValueError(f"Неизвестный профиль {key}. Доступны {', '.join(profiles)}")
+    fields = item.get("fields", {})
+    if not isinstance(fields, dict):
+        raise ValueError("Для fields задайте словарь реквизитов")
+    for name in fields:
+        field_name(name)
+        if name in REPORT_FIELDS:
+            raise ValueError(f"Поместите {name} в корень отчёта, вне fields")
+    fields = {name: field_value(name, value) for name, value in fields.items()}
     number = item.get("number")
     if type(number) is int:
         number = str(number)
@@ -163,4 +172,5 @@ def load_spec(path: Path, profiles: dict) -> dict:
         raise ValueError("Последний раздел пуст")
     if refs - ids:
         raise ValueError(f"Нет блоков для ссылок {', '.join(sorted(refs - ids))}")
-    return dict(profile_name=key, profile=profiles[key], number=number, title=title, year=year, blocks=blocks)
+    return dict(profile_name=key, profile=profiles[key], number=number, title=title,
+                year=year, blocks=blocks, fields=fields)

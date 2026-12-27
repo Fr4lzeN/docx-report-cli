@@ -140,7 +140,7 @@ def _fit_title(paragraph, title: str) -> None:
 
 def make_document(profile: dict, number: str, title: str, year: int, styles: Path,
                   cover: Path | None = None, mapping: dict | None = None,
-                  patterns: dict | None = None) -> Document:
+                  patterns: dict | None = None, fields: dict | None = None) -> Document:
     """Return a fresh document ready for content in its second section."""
     from .placeholders import fill_cover
     if cover and cover != _ASSETS / "cover.docx":
@@ -157,6 +157,10 @@ def make_document(profile: dict, number: str, title: str, year: int, styles: Pat
     # Never fill a custom cover with built-in demonstration details.
     values = {} if cover and cover != _ASSETS / "cover.docx" else _DEFAULTS.copy()
     values.update(profile, number=number, title=title, year=year)
+    if fields:
+        values.update(fields)
+        # An explicit report override must have a target, even without a named rule.
+        patterns = {key: "{" + key + "}" for key in fields} | (patterns or {})
     for paragraph in doc.paragraphs:
         for run in paragraph.runs:
             if run.text == "{title}":

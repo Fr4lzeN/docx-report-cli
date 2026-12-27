@@ -107,3 +107,34 @@ def test_multiple_students_and_teachers_keep_order_and_breaks(tmp_path):
 def test_bad_lists_rejected(tmp_path, value):
     with pytest.raises(ValueError, match="student"):
         setup_cover(tmp_path, "{student}", {}, {"student": value})
+
+
+def report(folder, settings, fields):
+    from docx_report.render import compose
+    from docx_report.spec import load_spec
+
+    src = folder / "lab.yaml"
+    data = {"profile": "lab", "number": 7, "title": "Свет", "fields": fields,
+            "blocks": [{"h1": "Раздел"}, "Текст."]}
+    src.write_text(yaml.safe_dump(data), encoding="utf-8")
+    spec = load_spec(src, settings.profiles)
+    doc, _ = compose(spec, folder, **settings.templates("lab"))
+    return doc.paragraphs[0].text
+
+
+def test_per_report_overrides_are_isolated_and_use_actual_rules(tmp_path):
+    settings = setup_cover(tmp_path, "№[%s] {student} {course}",
+                           {"variant": "№[%s]"}, {"variant": 1, "student": "А."})
+    assert report(tmp_path, settings, {"variant": 2, "student": ["Б.", "В."],
+                                       "course": "I"}) == "№2 Б.\nВ. I"
+    assert report(tmp_path, settings, {"course": "II"}) == "№1 А. II"
+
+
+@pytest.mark.parametrize("fields", [
+    {"number": 1}, {"year": 2031}, {"title": "Тема"}, {"cover": "x"},
+    {"theme": "test"}, [], {"studnet": "А."}, {"a": None}, {"a": []},
+])
+def test_bad_or_unused_report_overrides_rejected(tmp_path, fields):
+    settings = setup_cover(tmp_path, "{title}", {})
+    with pytest.raises(ValueError):
+        report(tmp_path, settings, fields)
