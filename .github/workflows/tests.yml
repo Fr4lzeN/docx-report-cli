@@ -42,3 +42,14 @@ jobs:
       - run: python -m pytest -q tests/test_scenarios.py
       - run: docx-report preview --config examples/university.yaml --engine libreoffice
       - run: docx-report build examples/integrator.yaml --pdf --engine libreoffice -o out/sample.docx
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: twine check --strict dist/*
