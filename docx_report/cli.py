@@ -40,7 +40,7 @@ def parser():
     from . import settings_commands
     settings_commands.register(cmds)
     inspect = cmds.add_parser("inspect", help="прочитать оформление и метки шаблона Word")
-    inspect.add_argument("kind", choices=["cover"])
+    inspect.add_argument("kind", choices=["cover", "document", "styles"])
     inspect.add_argument("path", type=Path)
     schema = cmds.add_parser("schema", help="вывести JSON Schema для YAML и JSON")
     schema.add_argument("kind", choices=["config", "report"])
@@ -106,7 +106,9 @@ def _execute(args):
         return _emit(args, settings_commands.execute(args))
     if args.action == "inspect":
         from .placeholders import inspect_cover
-        return _emit(args, inspect_cover(args.path))
+        from .inspect_word import inspect_document, inspect_styles
+        reader = {"cover": inspect_cover, "document": inspect_document, "styles": inspect_styles}
+        return _emit(args, reader[args.kind](args.path))
     if args.action == "schema":
         from .schema import schema
         data = schema(args.kind)

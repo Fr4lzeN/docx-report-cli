@@ -95,3 +95,9 @@ def test_check_counts_hidden_headings(capsys, tmp_path):
     config.write_text("toc: {enabled: false}", encoding="utf-8")
     assert main(["--config", str(config), "check", str(EXAMPLES / "integrator.yaml"), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["headings"] == 5
+
+
+def test_word_inspect(capsys):
+    data = invoke(capsys, "inspect", "document", EXAMPLES / "title.docx")
+    assert data["sections"] and "ambiguities" in data
+    assert invoke(capsys, "inspect", "styles", EXAMPLES / "department.dotx")[0]["properties"] is not None
