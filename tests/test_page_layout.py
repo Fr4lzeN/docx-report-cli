@@ -1,0 +1,38 @@
+import json
+
+import pytest
+from docx.enum.section import WD_ORIENT
+
+from docx_report.config import Settings
+from docx_report.render import compose
+from docx_report.spec import load_spec
+
+
+def report(tmp_path, *, blocks=None, **config):
+    path = tmp_path / "cfg.json"
+    path.write_text(json.dumps(config), encoding="utf-8")
+    settings = Settings(path)
+    source = tmp_path / "spec.yaml"
+    source.write_text(json.dumps({
+        "profile": "navigation", "number": 7, "title": "Проект", "year": 2026,
+        "blocks": blocks or [{"h1": "Раздел"}, "Текст"],
+    }), encoding="utf-8")
+    return compose(load_spec(source, settings.profiles), tmp_path, **settings.templates("navigation"))
+
+
+@pytest.mark.parametrize("paper,width,height", [
+    ("A3", 42, 29.7), ("A4", 29.7, 21), ("A5", 21, 14.8), ("Letter", 27.94, 21.59),
+])
+def test_orientation_preserves_cover(tmp_path, paper, width, height):
+    doc, _ = report(tmp_path, layout={"paper": paper, "orientation": "landscape"})
+    cover, body = doc.sections
+    assert cover.orientation == WD_ORIENT.PORTRAIT
+    assert body.orientation == WD_ORIENT.LANDSCAPE
+    assert body.page_width.cm == pytest.approx(width, abs=.001)
+    assert body.page_height.cm == pytest.approx(height, abs=.001)
+
+
+@pytest.mark.parametrize("layout", [{"paper": "A1"}, {"orientation": 5}, {"typo": 1}, []])
+def test_invalid_layout(tmp_path, layout):
+    with pytest.raises(ValueError):
+        report(tmp_path, layout=layout)

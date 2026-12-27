@@ -12,12 +12,14 @@ from .blocks import render_blocks
 from .environment import doctor, soffice
 from .config import BUILTIN
 from .covers import make_document
+from .layout import apply_layout
 from .mapping import apply_map
 from .style_options import apply_overrides, declare_roles
 from .toc import contents
 
 
-def compose(spec, base, styles, *, mapping=None, style_mode="merge", overrides=None, **kwargs):
+def compose(spec, base, styles, *, mapping=None, style_mode="merge", overrides=None,
+            layout=None, **kwargs):
     params = spec.copy()
     params.pop("profile_name", None)
     blocks = params.pop("blocks")
@@ -27,6 +29,8 @@ def compose(spec, base, styles, *, mapping=None, style_mode="merge", overrides=N
         apply_map(doc, styles, mapping, mode=style_mode, roles=roles)
     if overrides is not None:
         apply_overrides(doc, overrides, roles)
+    if layout is not None:
+        apply_layout(doc, layout)
     entries = contents(doc, blocks)
     render_blocks(doc, blocks, base)
     return doc, entries

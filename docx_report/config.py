@@ -50,8 +50,11 @@ class Settings:
         self.version = raw.get("version", 1)
         if type(self.version) is not int or self.version != 1:
             raise ValueError(f"Неизвестная версия конфигурации {self.version!r}. Поддерживается version: 1")
-        _only(raw, ("version", "profiles", "registry", "themes", "covers", "engine", "defaults", "styles"),
+        _only(raw, ("version", "profiles", "registry", "themes", "covers", "engine", "defaults", "styles", "layout"),
               "Конфигурация")
+        self.layout = raw.get("layout", {})
+        if not isinstance(self.layout, dict):
+            raise ValueError("layout должен содержать словарь")
         style = raw.get("styles", {})
         _only(style, ("source", "map", "mode", "overrides"), "styles")
         if "map" in style and (not isinstance(style["map"], dict) or not style["map"]):
@@ -139,6 +142,6 @@ class Settings:
         else:
             styles, mapping = resolve(theme, "theme", self.themes)
         template, patterns = resolve(cover, "cover", self.covers)
-        return dict(styles=styles, mapping=mapping, cover=template, patterns=patterns,
+        return dict(styles=styles, mapping=mapping, cover=template, patterns=patterns, layout=self.layout,
                     style_mode=self.style_options[theme].get("mode", "merge"),
                     overrides=self.style_options[theme].get("overrides", {}))
