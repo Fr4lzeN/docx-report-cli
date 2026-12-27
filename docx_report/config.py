@@ -23,7 +23,8 @@ def _only(data, keys, label):
     if not isinstance(data, dict):
         raise ValueError(f"{label} должен быть словарём")
     if extra := set(data) - set(keys):
-        raise ValueError(f"{label}. Неизвестные ключи {', '.join(sorted(extra))}")
+        raise ValueError(f"{label}. Неизвестные ключи {', '.join(sorted(extra))}. "
+                         f"Допустимы {', '.join(sorted(keys))}")
 
 
 def _path(base, text):

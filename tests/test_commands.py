@@ -80,3 +80,11 @@ def test_validate_all_templates(tmp_path, capsys):
         config.write_text(group + ": {other: {file: missing.docx}}", encoding="utf-8")
         result = invoke(capsys, "config", "validate", config, status=2)
         assert f"{group}.other" in result["error"]
+
+
+def test_field_hints(tmp_path, capsys):
+    spec = tmp_path / "test.yml"
+    spec.write_text("profile: navigation\ntitle: T\nnumber: 1\nyear: '2025'\n", encoding="utf-8")
+    assert "year: 2026" in invoke(capsys, "check", spec, status=2)["error"]
+    spec.write_text("profils: {}", encoding="utf-8")
+    assert "profiles" in invoke(capsys, "config", "validate", spec, status=2)["error"]

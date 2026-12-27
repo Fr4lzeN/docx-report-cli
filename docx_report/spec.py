@@ -53,7 +53,7 @@ def _block(entry, base):
     else:
         raise ValueError("Укажите тип блока одним ключом")
     if not isinstance(kind, str) or kind not in _BLOCKS:
-        raise ValueError(f"Неизвестный тип блока {kind!r}")
+        raise ValueError(f"Неизвестный тип блока {kind!r}. Доступны {', '.join(_BLOCKS)}")
     extra = set(data) - _BLOCKS[kind]
     if extra:
         raise ValueError(f"Лишние поля у {kind} — {', '.join(sorted(extra))}")
@@ -133,7 +133,7 @@ def load_spec(path: Path, profiles: dict) -> dict:
         title = text(title[1:-1], "title")
     year = item.get("year", date.today().year)
     if type(year) is not int or not 1000 <= year <= 9999:
-        raise ValueError("Укажите четырёхзначный год")
+        raise ValueError("Укажите четырёхзначный год целым числом без кавычек, например year: 2026")
     if not isinstance(item.get("blocks"), list) or not item["blocks"]:
         raise ValueError("В blocks нужен список блоков")
     blocks, ids, refs = [], set(), set()
