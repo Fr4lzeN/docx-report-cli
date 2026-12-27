@@ -42,6 +42,46 @@ jobs:
       - run: docx-report preview --config examples/university.yaml --engine libreoffice
       - run: docx-report build examples/integrator.yaml --pdf --engine libreoffice -o out/sample.docx
 
+  visual:
+    runs-on: ubuntu-24.04
+    container: python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+    timeout-minutes: 10
+    env:
+      DOCX_REPORT_VISUAL: "1"
+      UPDATE_DOCX_SNAPSHOTS: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install page renderer and fonts
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            libreoffice-writer libreoffice-math poppler-utils \
+            fonts-liberation fonts-crosextra-caladea fonts-linuxlibertine fonts-opensymbol
+          soffice --version
+          pdftoppm -v
+      - run: python -m pip install ".[test]"
+      - name: Compare both reports with the Linux snapshots
+        id: compare
+        run: |
+          python -m pytest -v tests/test_visual.py --basetemp=visual-output --junitxml=visual.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = ET.parse("visual.xml").findall(".//testcase")
+          passed = {case.get("name") for case in cases if case.find("skipped") is None}
+          for report in ("page", "rich"):
+              if f"test_rendered_pages[{report}]" not in passed:
+                  raise SystemExit(f"Missing visual check for {report}")
+          PY
+      - name: Save actual pages, references and differences
+        if: failure() && steps.compare.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-diffs
+          path: |
+            visual-output/*/*.png
+            !visual-output/*current/*.png
+          retention-days: 7
+
   package:
     runs-on: ubuntu-latest
     steps:
