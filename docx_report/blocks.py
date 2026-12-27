@@ -392,6 +392,9 @@ def render_blocks(doc: Document, blocks: list[dict], base: Path, *,
                         flow = "page"
                 elif not after_toc and flow == "section":
                     flow = "none"
+            elif blocks[i - 1]["type"] == "section":
+                # The explicit section already starts a new page with its own dimensions.
+                flow = "none"
             _heading(doc, block, targets[i], flow)
         elif kind == "list":
             _list(doc, block)

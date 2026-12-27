@@ -3,6 +3,7 @@ import json
 import os
 
 import pytest
+from docx.enum.section import WD_ORIENT
 
 from docx_report.config import Settings
 from docx_report.environment import soffice
@@ -46,4 +47,17 @@ def test_custom_role_inherits_appearance_without_an_extra_heading(tmp_path, rend
     assert [title for title, _ in entries] == ["First", "Second"]
     if render:
         _, count, pages = publish(doc, entries, tmp_path / "body.docx", True, "libreoffice", False)
+        assert count == 4 and pages == [3, 4]
+
+
+@pytest.mark.parametrize("render", [False, pytest.param(True, marks=render_only)])
+def test_explicit_section_satisfies_the_following_heading_break(tmp_path, render):
+    doc, entries = report(tmp_path, {"section": {"orientation": "landscape"}},
+                          layout={"breaks": {"h1": "section"}})
+    assert len(doc.sections) == 4  # Cover, contents, first chapter, landscape chapter.
+    assert doc.sections[-2].orientation == WD_ORIENT.PORTRAIT
+    assert doc.sections[-1].orientation == WD_ORIENT.LANDSCAPE
+    assert doc.paragraphs[-2].paragraph_format.page_break_before is False
+    if render:
+        _, count, pages = publish(doc, entries, tmp_path / "section.docx", True, "libreoffice", False)
         assert count == 4 and pages == [3, 4]
