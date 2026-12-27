@@ -215,3 +215,21 @@ def test_08_invalid_config_provides_enough_context_to_repair(cli, tmp_path, typo
     save(config, setup)
     assert cli("config", "validate", config)["valid"]
     assert cli("--config", config, "check", report(tmp_path / "outline.yaml"))["headings"] == 1
+
+
+@pytest.mark.parametrize("required", ["teacher", "student", "faculty"])
+def test_09_missing_identity_blocks_publication_until_provided(cli, tmp_path, required):
+    template = Document()
+    template.add_paragraph("Реквизит {" + required + "}")
+    template.save(tmp_path / "cover.docx")
+    config = cover_profile(tmp_path, {required: {"required": True}})
+    task = report(tmp_path / "task.yaml")
+    before = task.read_bytes()
+    error = cli("--config", config, "check", task, status=2)
+    assert required in error
+    assert required in cli("--config", config, "build", task, "--pdf", "--engine", "libreoffice", status=2)
+    assert task.read_bytes() == before
+    for extension in (".pdf", ".docx"):
+        assert not task.with_suffix(extension).exists()
+    save(task, {**read(task), "fields": {required: "Введённое значение"}})
+    assert materialize(cli, config, task).paragraphs[0].text == "Реквизит Введённое значение"
