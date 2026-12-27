@@ -1,81 +1,129 @@
 # docx-report-cli
 
-Команда `docx-report` собирает Word-отчёт из YAML или JSON. В описании работы
-достаточно профиля, номера, темы и блоков. Оформление, титульный лист,
-нумерацию, содержание и ссылки создаёт CLI.
+[English](README.en.md) · [Руководство для агента](skills/docx-report/SKILL.md) · [Лицензия MIT](LICENSE)
+
+Опишите работу в YAML или JSON. Команда `docx-report` оформит титульный
+лист, заголовки, оглавление, таблицы и рисунки в Word. Профиль хранит
+повторяющиеся реквизиты и связывает их с шаблоном титула и стилями.
+Для следующего отчёта достаточно выбрать профиль, указать номер, тему и блоки.
+
+## Установка
+
+Нужен Python 3.11 или новее. Из папки репозитория выполните одну
+команду — `pipx install .` или `uv tool install .`. Можно установить готовый
+файл `.whl`, указав его путь вместо точки. Проект пока не опубликован на PyPI.
+
+Для расчёта страниц и вывода PDF установите LibreOffice. На Mac можно
+использовать Microsoft Word. Просмотр настроек, импорт и проверка исходников
+работают без редактора. Команда `docx-report doctor` покажет найденные программы.
 
 ## Первый отчёт
 
-Для установки нужен Python 3.11 или новее. Для расчёта страниц нужен
-LibreOffice с командой `soffice` или Microsoft Word для Mac. Для просмотра
-профилей и проверки входных файлов редактор не требуется.
-
-Из каталога репозитория в macOS или Linux выполните команды ниже.
-Результат появится в новом каталоге `out`.
+В свободном каталоге выполните команды ниже. CLI выгрузит [описание отчёта](examples/integrator.yaml),
+[профиль](examples/university.yaml), [стили](examples/department.dotx),
+[титул](examples/title.docx) и рисунок. Данные в примере условные.
 
 ```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install .
-docx-report --config examples/university.yaml check examples/integrator.yaml
-docx-report --config examples/university.yaml build examples/integrator.yaml --pdf -o out/report.docx
+docx-report doctor
+docx-report examples init demo
+docx-report config validate demo/university.yaml
+docx-report --config demo/university.yaml check demo/integrator.yaml
+docx-report --config demo/university.yaml build demo/integrator.yaml --pdf -o out/report.docx
 ```
 
-[Пример отчёта](examples/integrator.yaml) содержит формулу, таблицу и график.
-[Профиль кафедры](examples/university.yaml) связывает [стили](examples/department.dotx)
-и [титульный лист](examples/title.docx). Образцы реквизитов вымышлены.
-Ключ `--config -` позволяет проверить сборку со встроенным оформлением.
+В `out` появятся `report.docx` и `report.pdf`. При повторной сборке
+укажите новое имя через `-o`. Ключ `--force` разрешает замену результата.
+В режиме `--json` команда записывает данные в stdout, ошибки ввода — в stderr.
 
 ## Своя работа
 
-1. Скопируйте пример конфигурации и укажите пути к своим файлам.
-   Пути в конфигурации отсчитываются от её папки. Например, сохраните
-   настройки в `~/.config/docx-report/config.yaml`. Команда подхватит их
-   автоматически. Для разовой сборки можно указать `--config другой.json`.
-2. Выполните `docx-report styles "Стили.dotx"`. Перенесите имена стилей
-   в раздел `themes`. В `covers` укажите шаблон и соответствия полей.
-   Для надписи `Работа №[%s]` укажите эту строку у поля `number`.
-   Для уже заполненного титула задайте `find` и `replace`.
-   [Справка по стилям и полям](skills/docx-report/references/templates.md)
-   описывает все роли, форматы и приоритет настроек.
-3. Проверьте код дисциплины через `docx-report profiles`. Создайте
-   заготовку и замените её текст [блоками отчёта](skills/docx-report/references/blocks.md).
+Создайте заготовки, замените условные реквизиты и заполните текст отчёта.
 
 ```sh
-docx-report init report.yaml --profile navigation --number 7 --title "Проверка модели"
-docx-report check report.yaml
-docx-report build report.yaml --pdf
+docx-report config init config.yaml --profile lab
+docx-report --config config.yaml init report.yaml --profile lab --number 7 --title "Проверка модели"
 ```
 
-При повторной сборке используйте другой путь `-o`. Замена готовых результатов
-требует `--force`. Шаблон титула и файл стилей остаются на месте.
-Проверяйте сторонние шаблоны перед использованием.
+Например, для линейной зависимости можно заполнить `report.yaml` так
 
-## Страницы и совместимость
+```yaml
+profile: lab
+number: 7
+title: Проверка модели
+blocks:
+  - h1: Расчёт
+  - "В таблице {{values}} приведены значения функции y = 2x."
+  - table:
+      id: values
+      caption: Расчётные значения
+      headers: [x, y]
+      rows: [[0, 0], [1, 2], [2, 4]]
+  - conclusion: Вывод
+  - При увеличении аргумента на единицу значение функции возрастает на два.
+```
 
-По умолчанию CLI предпочитает LibreOffice без графического интерфейса.
-Задайте путь к исполняемому файлу через `DOCX_REPORT_SOFFICE`, если его нет
-в PATH. Настройка `engine: libreoffice` исключает автоматический запуск Word.
-LibreOffice рассчитывает номера по заголовкам в PDF и повторяет рендер
-до совпадения страниц. В DOCX сохраняются поля TOC, PAGEREF, SEQ и REF.
+Для пробного просмотра без своего отчёта выполните `preview`.
+Проверяйте и собирайте готовую работу с тем же файлом настроек.
 
-На Mac вариант `--engine word` обновляет номера в Microsoft Word через
-AppleScript. При открытии временного документа Word может запросить доступ.
-Разные редакторы и наборы шрифтов могут давать разные переносы строк.
-Для печати используйте PDF из той же сборки. После ручной правки DOCX
-обновите поля в редакторе.
+```sh
+docx-report config validate config.yaml
+docx-report --config config.yaml preview --profile lab -o out/preview.docx
+docx-report --config config.yaml check report.yaml
+docx-report --config config.yaml build report.yaml --pdf -o out/lab.docx
+```
+
+## Настройка оформления
+
+| Задача | С чего начать |
+| --- | --- |
+| Задать профили, пути к файлам и подсказки редактора | [Конфигурация и JSON Schema](skills/docx-report/references/configuration.md) |
+| Перенести стили из DOTX или DOCX, задать отступы, подписи и нумерацию | [Стили и страницы](skills/docx-report/references/styles.md) |
+| Заменить `Работа №[%s]`, имя, дисциплину или добавить своё поле | [Титульные листы](skills/docx-report/references/covers.md) |
+| Описать формулы LaTeX, рисунки, графики, ссылки, списки или разделы | [Справочник блоков](skills/docx-report/references/blocks.md) |
+| Получить настройки по готовому отчёту и сравнить результат | [Импорт и сравнение](skills/docx-report/references/import.md) |
+| Проверить результат или исправить ошибку | [Проверка](skills/docx-report/references/validation.md) и [диагностика](skills/docx-report/references/troubleshooting.md) |
+
+Пути к шаблонам отсчитываются от файла конфигурации, к иллюстрациям —
+от файла с блоком. Вместо `--config` можно задать переменную `DOCX_REPORT_CONFIG`
+или сохранить профиль в `~/.config/docx-report/config.yaml`.
+Для изолированной проверки встроенных профилей служит `--config -`.
+
+Команды для импорта по имеющемуся образцу
+
+```sh
+docx-report inspect document sample.docx
+docx-report inspect styles department.dotx
+docx-report inspect cover title.docx
+docx-report config import --sample sample.docx --styles department.dotx --cover title.docx -o draft.yaml
+```
+
+Проверьте `ambiguities` и заполните поля из `missing_fields`.
+Настройки `--styles` и `--cover` необязательны. При их отсутствии
+CLI берёт стили из образца и использует встроенный титул.
+Команда `compare` сравнивает распознанные параметры оформления.
+Для оценки переносов строк и страниц откройте PDF.
+
+## Расчёт страниц
+
+По умолчанию CLI предпочитает LibreOffice без окон. При необходимости
+укажите путь к исполняемому файлу в `DOCX_REPORT_SOFFICE`. Режим
+`--engine libreoffice` исключает запуск Word. В DOCX сохраняются поля
+TOC, PAGEREF, SEQ и REF. После ручной правки обновите поля в редакторе.
+
+На Mac вариант `--engine word` использует AppleScript. Word может
+запросить доступ к временному документу. Переносы зависят от редактора
+и установленных шрифтов. Для печати используйте PDF из той же сборки.
 
 ## Работа с агентом
 
-Агенту достаточно [AGENTS.md](AGENTS.md) и [навыка docx-report](skills/docx-report/SKILL.md).
-Папку `skills/docx-report` можно использовать целиком с двумя вложенными
-справочниками. CLI устанавливается отдельно. Пример задания агенту
+Выполните `docx-report skill install`, чтобы установить навык в каталог
+Codex. Для отдельной копии укажите новый каталог через `--dest`.
+Команда сохраняет существующие файлы. Пример задания
 
-> Подготовь отчёт № 7 «Проверка модели» по профилю navigation.
+> Подготовь отчёт № 7 «Проверка модели» по профилю lab из config.yaml.
 > Возьми измерения из приложенной таблицы, добавь рисунок signal.png
 > и сформулируй вывод. Сохрани описание отчёта, DOCX и PDF.
 > Сверь номера страниц и упоминания рисунка и таблицы.
 
-[Задания и результаты проверки инструкций](evals/README.md) отделены
-от [тестов программы](tests). Для запуска тестов установите pytest и
-выполните `DOCX_REPORT_CONFIG=- python -m pytest -q`.
+[Испытания с агентами](evals/README.md) показывают, как проверены
+инструкции. Для изменений кода есть [тесты и снапшоты](tests/README.md).
