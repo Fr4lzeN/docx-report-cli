@@ -47,3 +47,25 @@ def test_inspect_dotx_and_invalid_zip(tmp_path):
     bad.write_text("bad")
     with pytest.raises(ValueError, match="стили"):
         inspect_styles(bad)
+
+
+def test_extract_body_section_and_page_fields(tmp_path):
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+    doc = Document()
+    section = doc.add_section()
+    section.page_width, section.page_height = Cm(29.7), Cm(21)
+    section.left_margin = Cm(2.8)
+    p = section.footer.paragraphs[0]
+    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p._p.append(OxmlElement("w:fldSimple", {qn("w:instr"): " PAGE "}))
+    path = tmp_path / "input.docx"
+    doc.save(path)
+    sections = inspect_document(path)["sections"]
+    assert len(sections) == 2
+    assert sections[1]["margins_cm"]["left"] == pytest.approx(2.8, abs=.002)
+    assert sections[1]["paper"] == "A4"
+    assert sections[1]["orientation"] == "landscape"
+    assert sections[1]["page_numbers"] == {"enabled": True, "position": "footer", "align": "right"}

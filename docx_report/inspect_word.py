@@ -97,6 +97,52 @@ def inspect_styles(path: Path) -> list[dict]:
     return _describe(root)
 
 
+def _page_numbers(doc, section, inherited):
+    props = section._sectPr
+    numbers = dict(inherited)
+    numbers.pop("start", None)
+    if start := _attr(props, "pgNumType", "start"):
+        numbers["start"] = int(start)
+    for position in ("header", "footer"):
+        refs = props.xpath(f'./w:{position}Reference[@w:type="default"]/@r:id')
+        if not refs:
+            continue
+        band = doc.part.related_parts[refs[0]].element
+        if numbers.get("position") == position:
+            numbers = {"enabled": False, **{k: v for k, v in numbers.items() if k == "start"}}
+        for p in band.xpath(".//w:p"):
+            codes = p.xpath(".//w:instrText/text() | .//w:fldSimple/@w:instr")
+            if any(code.upper().split()[:1] == ["PAGE"] for code in codes):
+                numbers.update(enabled=True, position=position)
+                align = _attr(p.pPr, "jc")
+                if align in ("left", "center", "right"):
+                    numbers["align"] = align
+    return numbers
+
+
+def _sections(doc):
+    from .layout import _PAPER_CM
+    sections = []
+    numbers = {"enabled": False}
+    for section in doc.sections:
+        numbers = _page_numbers(doc, section, numbers)
+        record = {"page_numbers": numbers, "margins_cm": {}}
+        width, height = section.page_width, section.page_height
+        if width and height:
+            record["orientation"] = "landscape" if width > height else "portrait"
+            record["dimensions_cm"] = [round(width.cm, 3), round(height.cm, 3)]
+            for name, dimensions in _PAPER_CM.items():
+                if all(abs(a - b) < 0.05 for a, b in zip(sorted(record["dimensions_cm"]), dimensions)):
+                    record["paper"] = name
+                    break
+        for edge in ("top", "bottom", "left", "right"):
+            margin = getattr(section, edge + "_margin")
+            if margin is not None:
+                record["margins_cm"][edge] = round(margin.cm, 3)
+        sections.append(record)
+    return sections
+
+
 def inspect_document(path: Path) -> dict:
     doc = read_cover(path)
     body = doc.element.body
@@ -106,4 +152,4 @@ def inspect_document(path: Path) -> dict:
         used[normal.style_id] += len(body.xpath(".//w:p[not(w:pPr/w:pStyle)]"))
     styles = [dict(style, uses=used[style["id"]]) for style in _describe(doc.styles.element)
               if used[style["id"]]]
-    return dict(styles=styles)
+    return dict(styles=styles, sections=_sections(doc))
