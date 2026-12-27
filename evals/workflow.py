@@ -14,6 +14,7 @@ def prepare(dest, command, sample):
     python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding="utf-8")
     python.chmod(0o755)
     shutil.copyfile(sample, dest / "sample.docx")
+    shutil.copyfile(Path(__file__).with_name("workflow.txt"), dest / "task.txt")
     doc = Document()
     p = doc.add_paragraph("Автор: Старый ")
     p.add_run("Студент")
