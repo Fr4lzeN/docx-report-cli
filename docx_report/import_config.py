@@ -57,7 +57,11 @@ def _styles(info, source, output, warnings):
             overrides[role] = values
     options = {}
     if mapping:
-        options.update(source=_relative(source, output), mode="replace", map=mapping)
+        # Reusing a complete native style set preserves local base styles, including
+        # pagination inherited by the TOC title and the table's implicit font size.
+        native = set(STYLE_NAMES.values()) <= {s["name"] for s in available}
+        mode = "merge" if native and all(STYLE_NAMES[k] == v for k, v in mapping.items()) else "replace"
+        options.update(source=_relative(source, output), mode=mode, map=mapping)
     if overrides:
         options["overrides"] = overrides
     return options

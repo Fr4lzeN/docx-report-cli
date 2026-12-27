@@ -103,3 +103,21 @@ def test_import_excludes_personal_data_around_anonymous_slot(tmp_path):
     rules = yaml.safe_load(data)["covers"]["imported"]["fields"]
     assert rules == {"group": "group: %s"}
     validate_cover(cover, rules)
+
+
+def test_reimport_native_styles_preserves_role_formatting(tmp_path):
+    from docx_report.inspect_word import compare
+
+    original = tmp_path / "example.docx"
+    sample(original)
+    target = tmp_path / "draft.yaml"
+    result = import_config(original, None, EXAMPLES / "title.docx", target, "navigation")
+    draft = yaml.safe_load(target.read_text(encoding="utf-8"))
+    draft["profiles"]["navigation"].update(dict.fromkeys(result["missing_fields"], "A"))
+    target.write_text(yaml.safe_dump(draft), encoding="utf-8")
+    settings = Settings(target)
+    spec = load_spec(EXAMPLES / "integrator.yaml", settings.profiles)
+    doc, _ = compose(spec, EXAMPLES, **settings.templates("navigation"))
+    regenerated = tmp_path / "regenerated.docx"
+    doc.save(regenerated)
+    assert compare(original, regenerated)["differences"] == []
