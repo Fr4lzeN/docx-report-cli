@@ -236,19 +236,22 @@ def _table(doc, block, target):
         _caption(doc, block, target)
     data = [block["headers"], *block["rows"]]
     # Give longer entries more space without letting a single outlier squeeze other columns.
-    weights = [sqrt(max(5, min(60, max(map(len, col))))) for col in zip(*data)]
+    weights = block.get("widths") or [sqrt(max(5, min(60, max(map(len, col))))) for col in zip(*data)]
     table = _grid(doc, weights, style="Table Grid2")
     for i, values in enumerate(data):
         row = table.add_row()
         props = row._tr.get_or_add_trPr()
         props.append(_w("cantSplit"))
-        if i == 0:
+        if i == 0 and block.get("repeat_header", True):
             props.append(_w("tblHeader"))
         for cell, text in zip(row.cells, values):
             p = cell.paragraphs[0]
             p.style = "Содержание таблицы"
             p.paragraph_format.keep_with_next = i == 0 or (not above and i == len(data) - 1)
-            p.add_run(text)
+            if text or not block.get("merges"):
+                p.add_run(text)
+    for top, left, bottom, right in block.get("merges", []):
+        table.cell(top - 1, left - 1).merge(table.cell(bottom - 1, right - 1))
     if not above:
         _caption(doc, block, target)
 

@@ -70,3 +70,17 @@ def test_latex_is_editable_omml_with_a_reference(tmp_path):
             make_report(tmp_path, {"equation": {"latex": latex}})
     with pytest.raises(ValueError, match="text или latex"):
         make_report(tmp_path, {"equation": {"latex": "x", "text": "x"}})
+
+
+def test_table_merges_widths_and_header_control(tmp_path):
+    table = {"caption": "Данные", "headers": ["Объект", "Масса"], "rows": [["А", 2], [None, 3]],
+             "merges": [[2, 1, 3, 1]], "widths": [2, 1], "repeat_header": False}
+    result = make_report(tmp_path, {"table": table}).tables[-1]
+    assert result.cell(2, 0).text == "А"
+    assert result._tbl.xpath('.//w:vMerge[@w:val="restart"]')
+    assert not result._tbl.xpath(".//w:tblHeader")
+    assert result.columns[0].width / result.columns[1].width == pytest.approx(2, abs=0.001)
+    for bad in [{"widths": [1]}, {"widths": [0, 1]}, {"repeat_header": "false"},
+                {"merges": [[3, 1, 4, 1]]}, {"merges": [[2, 1, 2, 2], [2, 1, 3, 1]]}]:
+        with pytest.raises(ValueError):
+            make_report(tmp_path, {"table": table | bad})

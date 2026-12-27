@@ -31,7 +31,7 @@ _BLOCKS = {
     "heading": {"level", "text"},
     "h1": {"text"}, "h2": {"text"}, "h3": {"text"}, "p": {"text", "style"},
     "conclusion": {"text"}, "equation": {"text", "latex", "id"},
-    "table": {"caption", "headers", "rows", "id", "mention"},
+    "table": {"caption", "headers", "rows", "id", "mention", "widths", "merges", "repeat_header"},
     "figure": {"caption", "path", "width_cm", "id", "mention"},
 }
 
@@ -40,6 +40,36 @@ def text(value, field):
     if not isinstance(value, str) or not value.strip() or re.search(r"[\x00-\x08\x0b-\x1f]", value):
         raise ValueError(f"Поле {field} должно содержать текст")
     return value.strip()
+
+
+def _validate_table_layout(data, rows, cols):
+    repeated = data.get("repeat_header", True)
+    if not isinstance(repeated, bool):
+        raise ValueError("Для repeat_header задайте true или false")
+    if "widths" in data:
+        weights = data["widths"]
+        if (not isinstance(weights, list) or len(weights) != cols or
+                any(type(x) not in (int, float) or not 0 < x <= 1e9 for x in weights)):
+            raise ValueError(f"В widths нужны {cols} положительных весов до 10⁹")
+    merges = data.get("merges", [])
+    if not isinstance(merges, list):
+        raise ValueError("В merges нужен список диапазонов")
+    occupied = set()
+    for cell_range in merges:
+        if (not isinstance(cell_range, list) or len(cell_range) != 4 or
+                any(type(x) is not int for x in cell_range)):
+            raise ValueError("В merges укажите [строка, столбец, строка, столбец] от 1")
+        top, left, bottom, right = cell_range
+        if not (1 <= top <= bottom <= rows and 1 <= left <= right <= cols
+                and (top, left) != (bottom, right)):
+            raise ValueError(f"Некорректный диапазон merges {cell_range}")
+        if repeated and top == 1 and bottom > 1:
+            raise ValueError("Нельзя объединять повторяемую шапку с данными")
+        for r in range(top, bottom + 1):
+            for c in range(left, right + 1):
+                if (r, c) in occupied:
+                    raise ValueError(f"Пересекаются диапазоны merges в ячейке {r}, {c}")
+                occupied.add((r, c))
 
 
 def _block(entry, base):
@@ -125,6 +155,7 @@ def _block(entry, base):
             raise ValueError("Для таблицы задайте headers со списком заголовков")
         if not isinstance(rows, list) or not rows:
             raise ValueError("Для таблицы задайте непустой список rows")
+        _validate_table_layout(data, len(rows) + 1, len(cols))
         data["headers"] = [text(x, "headers") for x in cols]
         data["rows"] = []
         for i, row in enumerate(rows, 1):
