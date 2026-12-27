@@ -287,6 +287,14 @@ def _latex_equation(latex):
     for token in equation.itertext(qn("m:t")):
         if re.fullmatch(r"\\[a-zA-Z]+", token):
             raise ValueError(f"Неизвестная команда LaTeX {token}")
+    # LibreOffice consumes the radicand as the index when the converter
+    # omits m:deg. Word emits an empty index and explicitly hides it.
+    for radical in equation.iter(qn("m:rad")):
+        if radical.find(qn("m:deg")) is None:
+            props = OxmlElement("m:radPr")
+            props.append(OxmlElement("m:degHide", {qn("m:val"): "1"}))
+            radical.insert(0, props)
+            radical.insert(1, OxmlElement("m:deg"))
     return equation
 
 

@@ -64,6 +64,11 @@ def test_latex_is_editable_omml_with_a_reference(tmp_path):
     formula = {"equation": {"id": "fraction", "latex": r"\frac{1}{\sqrt{x^2+y^2}}"}}
     doc = make_report(tmp_path, "См. ({{fraction}}).", formula)
     assert doc.element.xpath(".//m:oMath//m:f/m:den//m:rad//m:sSup")
+    assert doc.element.xpath('.//m:rad/m:radPr/m:degHide[@m:val="1"]')
+    assert doc.element.xpath('.//m:rad/m:deg')
+    indexed = make_report(tmp_path, {"equation": {"latex": r"\sqrt[3]{x}"}})
+    assert indexed.element.xpath(".//m:rad/m:deg//m:t/text()") == ["3"]
+    assert not indexed.element.xpath(".//m:rad/m:radPr/m:degHide")
     assert doc.tables[-1].cell(0, 2).text == "(1)"
     assert doc.paragraphs[-1].text == "См. (1)."
     for latex in (r"\frac{", r"\misspelled{x}"):
