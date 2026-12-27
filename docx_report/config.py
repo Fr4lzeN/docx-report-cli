@@ -53,7 +53,7 @@ class Settings:
         _only(raw, ("version", "profiles", "registry", "themes", "covers", "engine", "defaults", "styles"),
               "Конфигурация")
         style = raw.get("styles", {})
-        _only(style, ("source", "map", "mode"), "styles")
+        _only(style, ("source", "map", "mode", "overrides"), "styles")
         if "map" in style and (not isinstance(style["map"], dict) or not style["map"]):
             raise ValueError("styles.map должен быть непустым словарём")
         self.style_source = _path(root, style["source"]) if "source" in style else BUILTIN
@@ -65,7 +65,7 @@ class Settings:
         self.themes = {}
         self.covers = {}
         for collection, options, target in [
-            ("themes", ("file", "map", "mode"), self.themes),
+            ("themes", ("file", "map", "mode", "overrides"), self.themes),
             ("covers", ("file", "fields"), self.covers),
         ]:
             entries = raw.get(collection, {})
@@ -140,4 +140,5 @@ class Settings:
             styles, mapping = resolve(theme, "theme", self.themes)
         template, patterns = resolve(cover, "cover", self.covers)
         return dict(styles=styles, mapping=mapping, cover=template, patterns=patterns,
-                    style_mode=self.style_options[theme].get("mode", "merge"))
+                    style_mode=self.style_options[theme].get("mode", "merge"),
+                    overrides=self.style_options[theme].get("overrides", {}))

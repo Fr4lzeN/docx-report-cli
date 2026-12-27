@@ -13,16 +13,19 @@ from .environment import doctor, soffice
 from .config import BUILTIN
 from .covers import make_document
 from .mapping import apply_map
+from .style_options import apply_overrides
 from .toc import contents
 
 
-def compose(spec, base, styles, *, mapping=None, style_mode="merge", **kwargs):
+def compose(spec, base, styles, *, mapping=None, style_mode="merge", overrides=None, **kwargs):
     params = spec.copy()
     params.pop("profile_name", None)
     blocks = params.pop("blocks")
     doc = make_document(**params, styles=styles if mapping is None else BUILTIN, **kwargs)
     if mapping is not None:
         apply_map(doc, styles, mapping, mode=style_mode)
+    if overrides is not None:
+        apply_overrides(doc, overrides)
     entries = contents(doc, blocks)
     render_blocks(doc, blocks, base)
     return doc, entries

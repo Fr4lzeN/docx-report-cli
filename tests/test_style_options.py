@@ -59,3 +59,28 @@ def test_replace_drops_local_emphasis_but_keeps_list(tmp_path, mode, expected):
     assert h1.font.size == Pt(19)
     assert h1.element.pPr.numPr.numId.val > 0
     assert h1.paragraph_format.page_break_before
+
+
+def test_yaml_overrides_after_import(tmp_path):
+    doc = build(tmp_path, styles={
+        "source": str(EXAMPLES / "department.dotx"), "map": {"p": "Текст курсовой"},
+        "overrides": {"p": {"font": "Georgia", "size": 12.5, "color": "aabbcc", "bold": False,
+                            "line_spacing": 2, "left_cm": 2, "space_before_pt": 12,
+                            "align": "right", "keep_with_next": False}}})
+    style = doc.styles["3_обычный"]
+    assert style.font.name == "Georgia"
+    assert not style.font.bold
+    assert style.font.size.pt == 12.5
+    assert str(style.font.color.rgb) == "AABBCC"
+    assert style.paragraph_format.line_spacing == 2.0
+    assert style.paragraph_format.left_indent.cm == pytest.approx(2, abs=0.001)
+    assert style.paragraph_format.space_before.pt == 12
+
+
+@pytest.mark.parametrize("prop,value", [
+    ("unknown", 1), ("size", -1), ("size", 3.1), ("align", []), ("font", ""),
+    ("bold", 1), ("color", "blue"), ("line_spacing", float("inf")), ("right_cm", -1),
+])
+def test_bad_override(tmp_path, prop, value):
+    with pytest.raises(ValueError, match="styles.overrides.p"):
+        build(tmp_path, styles={"overrides": {"p": {prop: value}}})
