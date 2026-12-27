@@ -65,3 +65,9 @@ def test_migration(capsys, tmp_path):
     invoke(capsys, "config", "migrate", source, "-o", target)
     assert json.loads(target.read_text(encoding="utf-8"))["version"] == 1
     assert main(["--config", str(target), "check", str(EXAMPLES / "integrator.yaml")]) == 0
+
+
+def test_cover_inspection(capsys):
+    result = invoke(capsys, "inspect", "cover", EXAMPLES / "title.docx")
+    assert "{title}" in result["markers"]
+    assert result["sections"] == 1

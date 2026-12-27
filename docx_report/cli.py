@@ -39,6 +39,9 @@ def parser():
     skill.add_argument("--dest", type=Path, help="новый каталог навыка")
     from . import settings_commands
     settings_commands.register(cmds)
+    inspect = cmds.add_parser("inspect", help="прочитать оформление и метки шаблона Word")
+    inspect.add_argument("kind", choices=["cover"])
+    inspect.add_argument("path", type=Path)
     styles = cmds.add_parser("styles", help="показать имена и ID стилей в DOTX или DOCX")
     styles.add_argument("template", type=Path)
     for name, help_text in [
@@ -100,6 +103,9 @@ def _execute(args):
     if args.action == "config":
         from . import settings_commands
         return _emit(args, settings_commands.execute(args))
+    if args.action == "inspect":
+        from .placeholders import inspect_cover
+        return _emit(args, inspect_cover(args.path))
     if args.action == "styles":
         with ZipFile(args.template) as archive:
             root = parse_xml(archive.read("word/styles.xml"))
