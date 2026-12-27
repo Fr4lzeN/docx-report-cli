@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from docx.enum.section import WD_ORIENT
@@ -141,3 +142,31 @@ def test_disable_toc(tmp_path):
 def test_invalid_toc(tmp_path, options):
     with pytest.raises(ValueError, match="toc"):
         report(tmp_path, toc=options)
+
+
+_TABLE = {"table": {"caption": "Данные", "headers": ["x"], "rows": [[1]]}}
+
+
+def test_caption_and_reference_formats_preserve_fields(tmp_path):
+    path = Path(__file__).resolve().parents[1] / "examples" / "scope.png"
+    doc, _ = report(tmp_path, captions={
+        "table": {"format": "{caption} (№{number})", "reference": "Дано в табл. {number}.",
+                  "position": "below"},
+        "figure": {"format": "Fig. {number}: {caption}", "position": "above"},
+    }, blocks=[{"h1": "Отчёт"}, _TABLE, {"figure": {"path": str(path), "caption": "Scope"}}])
+    assert [p.text for p in doc.paragraphs[-5:]] == [
+        "Дано в табл. 1.", "Данные (№1)", "См. рисунок 1.", "Fig. 1: Scope", ""]
+    assert doc.tables[-1]._tbl.getnext() == doc.paragraphs[-4]._p
+    assert doc.paragraphs[-2].paragraph_format.keep_with_next
+    assert not doc.paragraphs[-1].paragraph_format.keep_with_next
+    assert doc.paragraphs[-5]._p.xpath(".//w:instrText[contains(text(), 'REF mgtable1')]")
+    assert doc.paragraphs[-4]._p.xpath(".//w:instrText[contains(text(), 'SEQ Table')]")
+
+
+@pytest.mark.parametrize("rule", [
+    {"format": "{number}"}, {"reference": "{number}{number}"}, {"position": "side"},
+    {"format": "{a}{number}{caption}"}, {"reference": 1}, {"typo": 1},
+])
+def test_invalid_caption(tmp_path, rule):
+    with pytest.raises(ValueError, match="captions"):
+        report(tmp_path, captions={"figure": rule})

@@ -16,6 +16,7 @@ from docx.shared import Cm, Emu, Pt, Twips
 
 from .style_options import role_style
 from .layout import add_section
+from .captions import caption_formats
 
 
 REFERENCE = re.compile(r"\{\{([a-zA-Z][a-zA-Z0-9_-]*)\}\}")
@@ -32,6 +33,7 @@ class _Target:
     name: str
     bookmark_id: int
     number: int
+    caption: dict | None = None
 
     @contextmanager
     def bookmark(self, p):
@@ -98,20 +100,25 @@ def _paragraph(doc, text, by_id, role="p"):
 
 
 def _mention(doc, kind, target):
-    p = doc.add_paragraph("См. рисунок " if kind == "figure" else "См. таблицу ", style="3_обычный")
+    before, _, after = target.caption["reference"].partition("{number}")
+    p = doc.add_paragraph(before, style="3_обычный")
     p.paragraph_format.keep_with_next = True
     target.reference(p)
-    p.add_run(".")
+    if after:
+        p.add_run(after)
 
 
 def _caption(doc, block, target):
     table = block["type"] == "table"
     p = doc.add_paragraph(style="Надпись таблицы" if table else "Иллюстрации")
     p.paragraph_format.keep_together = True
-    p.paragraph_format.keep_with_next = table
-    p.add_run("Таблица " if table else "Рисунок ")
+    p.paragraph_format.keep_with_next = target.caption["position"] == "above"
+    before, _, after = target.caption["format"].partition("{number}")
+    if before:
+        p.add_run(before.replace("{caption}", block["caption"]))
     target.sequence(p, block["type"])
-    p.add_run(" — " + block["caption"])
+    if after:
+        p.add_run(after.replace("{caption}", block["caption"]))
 
 
 def _text_width(section):
@@ -119,9 +126,12 @@ def _text_width(section):
 
 
 def _figure(doc, block, base, target):
+    above = target.caption["position"] == "above"
+    if above:
+        _caption(doc, block, target)
     p = doc.add_paragraph(style="6_рисунок")
     p.paragraph_format.keep_together = True
-    p.paragraph_format.keep_with_next = True
+    p.paragraph_format.keep_with_next = not above
     picture = p.add_run().add_picture(str(base / block["path"]))
     picture._inline.docPr.set("descr", block["caption"])
     section = doc.sections[-1]
@@ -131,7 +141,8 @@ def _figure(doc, block, base, target):
     scale = min(width / picture.width, _text_width(section) / picture.width, height / picture.height)
     picture.width = Emu(round(picture.width * scale))
     picture.height = Emu(round(picture.height * scale))
-    _caption(doc, block, target)
+    if not above:
+        _caption(doc, block, target)
 
 
 def _grid(doc, weights, style=None):
@@ -150,7 +161,9 @@ def _grid(doc, weights, style=None):
 
 
 def _table(doc, block, target):
-    _caption(doc, block, target)
+    above = target.caption["position"] == "above"
+    if above:
+        _caption(doc, block, target)
     data = [block["headers"], *block["rows"]]
     # Give longer entries more space without letting a single outlier squeeze other columns.
     weights = [sqrt(max(5, min(60, max(map(len, col))))) for col in zip(*data)]
@@ -164,8 +177,10 @@ def _table(doc, block, target):
         for cell, text in zip(row.cells, values):
             p = cell.paragraphs[0]
             p.style = "Содержание таблицы"
-            p.paragraph_format.keep_with_next = i == 0
+            p.paragraph_format.keep_with_next = i == 0 or (not above and i == len(data) - 1)
             p.add_run(text)
+    if not above:
+        _caption(doc, block, target)
 
 
 def _equation(doc, text, target, previous):
@@ -211,10 +226,11 @@ def _equation(doc, text, target, previous):
 
 
 def render_blocks(doc: Document, blocks: list[dict], base: Path, *,
-                  breaks=None, after_toc=False) -> None:
+                  breaks=None, after_toc=False, captions=None) -> None:
     """Append validated report blocks to a document with the cover and TOC already in place."""
     last_id = max(map(int, doc.element.xpath(".//w:bookmarkStart/@w:id")), default=0)
     counts = Counter()
+    rules = caption_formats({} if captions is None else captions)
     targets = {}
     by_id = {}
     mentioned = set()
@@ -227,7 +243,7 @@ def render_blocks(doc: Document, blocks: list[dict], base: Path, *,
         group = "h" if kind in _HEADINGS else kind
         counts[group] += 1
         name = f"mg{group}{counts[group]}"
-        targets[i] = _Target(name, last_id + i + 1, counts[group])
+        targets[i] = _Target(name, last_id + i + 1, counts[group], rules.get(kind))
         if "id" in block:
             by_id[block["id"]] = targets[i]
 

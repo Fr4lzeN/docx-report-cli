@@ -19,7 +19,7 @@ from .toc import contents
 
 
 def compose(spec, base, styles, *, mapping=None, style_mode="merge", overrides=None,
-            layout=None, toc=None, **kwargs):
+            layout=None, toc=None, captions=None, **kwargs):
     params = spec.copy()
     params.pop("profile_name", None)
     blocks = params.pop("blocks")
@@ -32,7 +32,8 @@ def compose(spec, base, styles, *, mapping=None, style_mode="merge", overrides=N
     if layout is not None:
         apply_layout(doc, layout)
     entries = contents(doc, blocks, toc)
-    render_blocks(doc, blocks, base, breaks=(layout or {}).get("breaks", {}), after_toc=bool(entries))
+    render_blocks(doc, blocks, base, breaks=(layout or {}).get("breaks", {}),
+                  after_toc=bool(entries), captions=captions)
     return doc, entries
 
 
