@@ -4,8 +4,8 @@ These are CLI and artifact checks, not scores for an agent. The render suite
 requires DOCX_REPORT_RENDER=1 and a working LibreOffice executable.
 """
 import json
+import os
 from io import BytesIO
-from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
@@ -13,9 +13,11 @@ import yaml
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.shared import Pt
+from pypdf import PdfReader
 
 from docx_report.cli import main
 from docx_report.config import Settings
+from docx_report.environment import soffice
 from docx_report.render import compose
 from docx_report.spec import load_spec
 
@@ -133,6 +135,7 @@ def test_03_external_dotx_maps_four_distinct_roles(cli, tmp_path, department):
     assert all(p.style.font.name == "Arial" for p in elements)
     assert not elements[0].style.font.all_caps
 
+
 def cover_profile(tmp_path, fields, **values):
     return save(tmp_path / "config.yaml", {
         "covers": {"practical": {"file": "cover.docx", "fields": fields}},
@@ -163,6 +166,7 @@ def test_04_filled_cover_replaces_split_names_and_table_values(cli, tmp_path):
     assert doc.tables[0].cell(0, 0).text == "Проверил А. Б. Образцов"
     assert template.read_bytes() == original
 
+
 @pytest.mark.parametrize("fields,expected", [
     ({}, "Физика / II / 7 / 2031"),
     ({"course": "III", "variant": "07"}, "Физика / III / 07 / 2031"),
@@ -178,6 +182,7 @@ def test_05_custom_fields_keep_defaults_and_formatted_values(cli, tmp_path, fiel
     assert cli("config", "validate", config)["valid"]
     task = report(tmp_path / "task.yaml", fields=fields)
     assert materialize(cli, config, task).paragraphs[0].text == expected
+
 
 def test_06_same_report_accepts_independent_university_policies(cli, tmp_path):
     task = report(tmp_path / "task.yaml")
@@ -233,3 +238,51 @@ def test_09_missing_identity_blocks_publication_until_provided(cli, tmp_path, re
         assert not task.with_suffix(extension).exists()
     save(task, {**read(task), "fields": {required: "Введённое значение"}})
     assert materialize(cli, config, task).paragraphs[0].text == "Реквизит Введённое значение"
+
+
+render_only = pytest.mark.skipif(
+    os.environ.get("DOCX_REPORT_RENDER") != "1" or not soffice(),
+    reason="Requires DOCX_REPORT_RENDER=1 and LibreOffice",
+)
+
+
+@pytest.mark.parametrize("render", [False, pytest.param(True, marks=render_only)])
+def test_10_long_report_preserves_links_and_cached_page_numbers(cli, tmp_path, render):
+    config = tmp_path / "course.yaml"
+    cli("config", "init", config)
+    blocks = []
+    chapters = range(1, 49)
+    for i in chapters:
+        blocks.extend([
+            {"h1": f"Chapter {i:03d}"},
+            f"Sample {i:03d}, table {{{{result{i}}}}}.",
+            {"table": {"id": f"result{i}", "caption": "Readings",
+                       "headers": ["Value"], "rows": [[i]]}},
+        ])
+    task = report(tmp_path / "outline.yaml", blocks=blocks)
+    if render:
+        output = cli("--config", config, "build", task, "--pdf", "--engine", "libreoffice")
+        doc = Document(output["docx"])
+        pages = output["sections"]
+        pdf = PdfReader(output["pdf"])
+        assert len(pdf.pages) == output["pages"]
+        assert len(pages) == len(chapters)
+        assert pages == sorted(pages) and pages[0] > 3  # multiple TOC pages
+        for i, page in zip(chapters, pages):
+            text = "".join(pdf.pages[page - 1].extract_text().split()).lower()
+            assert f"sample{i:03d}," in text
+    else:
+        doc = materialize(cli, config, task)
+    marks = doc.element.xpath(".//w:bookmarkStart/@w:name")
+    assert len(set(marks)) == len(marks)
+    for operation in ("REF", "PAGEREF"):
+        targets = [code.split()[1] for code in doc.element.xpath(".//w:instrText/text()")
+                   if code.strip().startswith(operation + " ")]
+        assert len(targets) == len(set(targets)) == len(chapters)
+        assert set(targets) <= set(marks)
+    assert [p.text for p in doc.paragraphs if p.text.startswith("Sample")] == [
+        f"Sample {i:03d}, table {i}." for i in chapters
+    ]
+    if render:
+        cached = [p.text.rsplit("\t", 1)[-1] for p in doc.paragraphs if p.style.name == "toc 1"]
+        assert cached == list(map(str, pages))
