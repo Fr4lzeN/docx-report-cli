@@ -53,3 +53,10 @@ jobs:
       - run: python -m pip install build twine
       - run: python -m build
       - run: twine check --strict dist/*
+      - run: python -m pip install pipx
+      - name: Install wheel with pipx and check its resources
+        run: |
+          export PIPX_BIN_DIR="$RUNNER_TEMP/px-bin"
+          pipx install dist/*.whl
+          "$PIPX_BIN_DIR/docx-report" examples init demo-px
+          "$PIPX_BIN_DIR/docx-report" check --config demo-px/university.yaml demo-px/integrator.yaml
