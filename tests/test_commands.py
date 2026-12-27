@@ -44,3 +44,10 @@ def test_skill_install(tmp_path, capsys, monkeypatch):
     (dest / "SKILL.md").write_text("local")
     invoke(capsys, "skill", "install", status=2)
     assert (dest / "SKILL.md").read_text() == "local"
+
+
+def test_config_init(capsys, tmp_path):
+    path = tmp_path / "a/config.json"
+    invoke(capsys, "config", "init", path, "--profile", "demo")
+    assert json.loads(path.read_text(encoding="utf-8"))["profiles"]["demo"]["discipline"]
+    invoke(capsys, "config", "init", path, status=2)

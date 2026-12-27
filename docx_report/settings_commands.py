@@ -1,0 +1,39 @@
+"""Operations on portable configuration files."""
+import json
+from pathlib import Path
+import yaml
+
+from .config import Settings
+
+
+def write_config(data, path):
+    if path.suffix.lower() not in {".yaml", ".yml", ".json"}:
+        raise ValueError("Укажите расширение .yaml, .yml или .json")
+    if path.suffix.lower() == ".json":
+        text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    else:
+        text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8") as file:
+        file.write(text)
+    return {"config": path.absolute()}
+
+
+def register(commands):
+    config = commands.add_parser("config", help="создать и проверить конфигурацию")
+    actions = config.add_subparsers(dest="operation", required=True)
+    init = actions.add_parser("init", help="сохранить минимальную конфигурацию")
+    init.add_argument("path", nargs="?", type=Path, default=Path("config.yaml"))
+    init.add_argument("--profile", default="lab")
+
+
+def execute(args):
+    if args.operation == "init":
+        if not args.profile.strip():
+            raise ValueError("Укажите непустое имя профиля")
+        return write_config({
+            "version": 1, "engine": "auto",
+            "defaults": {"institution": "Университет", "department": "Кафедра",
+                         "student": "Анна Тестова", "group": "А-01", "city": "Казань"},
+            "profiles": {args.profile: {"discipline": "Оптика", "teacher": "П. А. Тестов"}},
+        }, args.path)

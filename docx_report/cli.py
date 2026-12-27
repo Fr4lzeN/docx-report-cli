@@ -37,6 +37,8 @@ def parser():
     skill = cmds.add_parser("skill", help="установить инструкции для агента")
     skill.add_argument("operation", choices=["install"])
     skill.add_argument("--dest", type=Path, help="новый каталог навыка")
+    from . import settings_commands
+    settings_commands.register(cmds)
     styles = cmds.add_parser("styles", help="показать имена и ID стилей в DOTX или DOCX")
     styles.add_argument("template", type=Path)
     for name, help_text in [
@@ -95,6 +97,9 @@ def _execute(args):
     if args.action == "skill":
         from .bundle import install_skill
         return _emit(args, install_skill(args.dest))
+    if args.action == "config":
+        from . import settings_commands
+        return _emit(args, settings_commands.execute(args))
     if args.action == "styles":
         with ZipFile(args.template) as archive:
             root = parse_xml(archive.read("word/styles.xml"))
