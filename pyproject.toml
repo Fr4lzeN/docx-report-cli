@@ -18,7 +18,15 @@ test = ["pytest>=8", "pillow>=10", "jsonschema>=4.21,<5"]
 docx-report = "docx_report.cli:main"
 
 [tool.setuptools]
-packages = ["docx_report"]
+packages = ["docx_report", "docx_report.examples", "docx_report.guide"]
+
+[tool.setuptools.package-dir]
+"docx_report.examples" = "examples"
+"docx_report.guide" = "skills/docx-report"
 
 [tool.setuptools.package-data]
 docx_report = ["assets/*.json", "assets/*.docx", "assets/*.applescript"]
+
+
+"docx_report.examples" = ["*.yaml", "*.docx", "*.dotx", "*.png"]
+"docx_report.guide" = ["SKILL.md", "references/*.md", "examples/*/*"]

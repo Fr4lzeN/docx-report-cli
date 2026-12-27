@@ -24,3 +24,12 @@ def test_doctor_respects_explicit_binary(capsys, monkeypatch, tmp_path):
     path.touch()
     monkeypatch.setenv("DOCX_REPORT_SOFFICE", str(path))
     assert invoke(capsys, "doctor")["soffice"] == str(path)
+
+
+def test_example_export(tmp_path, capsys):
+    dest = tmp_path / "example"
+    result = invoke(capsys, "examples", "init", dest)
+    assert (dest / "title.docx").exists()
+    assert main(["--config", result["config"], "check", str(dest / "integrator.yaml")]) == 0
+    capsys.readouterr()
+    invoke(capsys, "examples", "init", dest, status=2)
