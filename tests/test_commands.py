@@ -155,3 +155,12 @@ def test_force_cannot_replace_other_profiles_or_file_aliases(tmp_path, capsys, m
             result = invoke(capsys, "build", EXAMPLES / "integrator.yaml", "--config",
                             cfg, "--force", "-o", target, status=2)
             assert "исходным файлом" in result["error"]
+
+
+def test_validate_and_preview_reject_malformed_overrides(tmp_path, capsys):
+    config = tmp_path / "broken.yaml"
+    for content in ["styles: {overrides: 5}", "themes: {other: {overrides: null}}"]:
+        config.write_text(content, encoding="utf-8")
+        for command in [("config", "validate"), ("preview",)]:
+            result = invoke(capsys, "--config", config, *command, status=2)
+            assert "overrides" in result["error"]

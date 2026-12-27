@@ -94,6 +94,8 @@ class Settings:
                     raise ValueError(f"Для {key} задайте словарь {options[1]}")
                 target[key] = (template, rules)
         for name, options in self.style_options.items():
+            if not isinstance(options.get("overrides", {}), dict):
+                raise ValueError(f"{name or 'styles'}.overrides должен содержать словарь")
             if options.get("mode", "merge") not in ("merge", "replace"):
                 raise ValueError(f"{name or 'styles'}.mode должен быть merge или replace")
         self.registry = registry
