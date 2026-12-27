@@ -19,6 +19,7 @@ from .style_options import role_style
 from .layout import add_section
 from .captions import caption_formats
 from .charts import insert_chart
+from .layout import add_section
 
 
 REFERENCE = re.compile(r"\{\{([a-zA-Z][a-zA-Z0-9_-]*)\}\}")
@@ -389,6 +390,8 @@ def render_blocks(doc: Document, blocks: list[dict], base: Path, *,
             _code(doc, block)
         elif kind == "page_break":
             doc.add_page_break()
+        elif kind == "section":
+            add_section(doc, block)
         elif kind == "source":
             p = doc.add_paragraph(style="3_обычный")
             targets[i].sequence(p, "source")

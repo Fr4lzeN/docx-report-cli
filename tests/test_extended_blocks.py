@@ -183,3 +183,18 @@ def test_include_uses_source_relative_paths_and_document_wide_ids(tmp_path):
         make_report(tmp_path, include)
     with pytest.raises(ValueError, match="missing.yaml"):
         make_report(tmp_path, {"include": {"path": "missing.yaml"}})
+
+
+def test_section_changes_only_following_pages(tmp_path):
+    options = {"orientation": "landscape", "paper": "A4", "margins_cm": {"left": 1.5}}
+    doc = make_report(tmp_path, "До", {"section": options}, "Альбомная страница",
+                      {"section": {"orientation": "portrait"}}, "Книжная страница")
+    assert len(doc.sections) == 4
+    before, landscape, after = doc.sections[-3:]
+    assert before.page_width < before.page_height
+    assert landscape.page_width.cm == pytest.approx(29.7, abs=0.01)
+    assert landscape.left_margin.cm == pytest.approx(1.5, abs=0.01)
+    assert after.page_width < after.page_height
+    assert not after._sectPr.xpath("./w:pgNumType")
+    with pytest.raises(ValueError, match="orientation"):
+        make_report(tmp_path, "Текст", {"section": {"orientation": "bad"}}, "Итог")
