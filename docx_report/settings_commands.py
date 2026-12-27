@@ -22,12 +22,21 @@ def write_config(data, path):
 def register(commands):
     config = commands.add_parser("config", help="создать и проверить конфигурацию")
     actions = config.add_subparsers(dest="operation", required=True)
+    show = actions.add_parser("show", help="показать итоговые параметры профиля")
+    show.add_argument("--profile", required=True)
     init = actions.add_parser("init", help="сохранить минимальную конфигурацию")
     init.add_argument("path", nargs="?", type=Path, default=Path("config.yaml"))
     init.add_argument("--profile", default="lab")
 
 
 def execute(args):
+    if args.operation == "show":
+        settings = Settings(args.config)
+        if args.profile not in settings.profiles:
+            raise ValueError(f"Выберите профиль из списка: {', '.join(settings.profiles)}")
+        return {"config": settings.path, "version": settings.version, "engine": settings.engine,
+                "profile": args.profile, "values": settings.profiles[args.profile],
+                "templates": settings.templates(args.profile)}
     if args.operation == "init":
         if not args.profile.strip():
             raise ValueError("Укажите непустое имя профиля")

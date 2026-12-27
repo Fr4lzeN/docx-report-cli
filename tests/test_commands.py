@@ -51,3 +51,9 @@ def test_config_init(capsys, tmp_path):
     invoke(capsys, "config", "init", path, "--profile", "demo")
     assert json.loads(path.read_text(encoding="utf-8"))["profiles"]["demo"]["discipline"]
     invoke(capsys, "config", "init", path, status=2)
+
+
+def test_config_show(capsys):
+    result = invoke(capsys, "config", "show", "--profile", "navigation")
+    assert result["values"]["discipline"] == "Навигация"
+    assert Path(result["templates"]["cover"]).is_file()
