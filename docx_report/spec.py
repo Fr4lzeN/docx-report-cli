@@ -34,6 +34,7 @@ _BLOCKS = {
     "table": {"caption", "headers", "rows", "id", "mention", "widths", "merges", "repeat_header"},
     "figure": {"caption", "path", "width_cm", "id", "mention"},
     "figure_group": {"caption", "images", "id", "mention"},
+    "chart": {"caption", "categories", "series", "kind", "id", "mention"},
 }
 
 
@@ -71,6 +72,34 @@ def _validate_table_layout(data, rows, cols):
                 if (r, c) in occupied:
                     raise ValueError(f"Пересекаются диапазоны merges в ячейке {r}, {c}")
                 occupied.add((r, c))
+
+
+def _chart(data):
+    kind = data.get("kind", "line")
+    if kind not in ("line", "bar"):
+        raise ValueError("Для chart выберите kind: line или bar")
+    categories = data.get("categories")
+    if not isinstance(categories, list) or not categories:
+        raise ValueError("Для chart задайте непустой список categories")
+    labels = []
+    for item in categories:
+        if type(item) in (float, int) and math.isfinite(item):
+            item = str(item)
+        labels.append(text(item, "categories"))
+    series = data.get("series")
+    if not isinstance(series, list) or not series:
+        raise ValueError("Для chart задайте непустой список series")
+    lines = []
+    for item in series:
+        if not isinstance(item, dict) or set(item) != {"name", "values"}:
+            raise ValueError("Для ряда chart задайте name и values")
+        values = item["values"]
+        if (not isinstance(values, list) or len(values) != len(labels)
+                or any(type(v) not in (int, float) or not math.isfinite(v) for v in values)):
+            raise ValueError(f"В values должно быть {len(labels)} конечных чисел")
+        lines.append(dict(name=text(item["name"], "name"), values=values))
+    options = {k: data[k] for k in ("caption", "id", "mention") if k in data}
+    return dict(type="figure", chart=dict(kind=kind, categories=labels, series=lines), **options)
 
 
 def _block(entry, base):
@@ -128,12 +157,14 @@ def _block(entry, base):
         if any("{{" in item or "}}" in item for item in items):
             raise ValueError("Поместите ссылку в текстовый абзац")
         return dict(type=kind, items=items, ordered=ordered, start=start)
-    field = "caption" if kind in {"figure", "figure_group", "table"} else "text"
+    field = "caption" if kind in {"figure", "figure_group", "chart", "table"} else "text"
     data[field] = text(data.get(field), field)
     if "style" in data:
         data["style"] = text(data["style"], "style")
     if kind != "p" and ("{{" in data[field] or "}}" in data[field]):
         raise ValueError("Поместите ссылку в текстовый абзац")
+    if kind == "chart":
+        return _chart(data)
     if kind == "figure_group":
         images = data.get("images")
         if not isinstance(images, list) or len(images) < 2:

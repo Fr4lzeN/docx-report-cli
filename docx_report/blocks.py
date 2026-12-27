@@ -18,6 +18,7 @@ from docx.shared import Cm, Emu, Pt, Twips
 from .style_options import role_style
 from .layout import add_section
 from .captions import caption_formats
+from .charts import insert_chart
 
 
 REFERENCE = re.compile(r"\{\{([a-zA-Z][a-zA-Z0-9_-]*)\}\}")
@@ -196,6 +197,11 @@ def _text_width(section):
 
 
 def _insert_images(p, block, section, base):
+    if "chart" in block:
+        width = _text_width(section)
+        height = section.page_height - section.top_margin - section.bottom_margin - Cm(4)
+        insert_chart(p, block, width, min(round(width * 0.56), height))
+        return
     images = block.get("images") or [block["path"]]
     slot = _text_width(section) / len(images)
     if len(images) > 1:

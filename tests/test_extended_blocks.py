@@ -98,3 +98,24 @@ def test_figure_group_reuses_figure_numbering(tmp_path):
     assert doc.inline_shapes[1].width < doc.inline_shapes[0].width
     with pytest.raises(ValueError, match="Нет изображения"):
         make_report(tmp_path, {"figure_group": group | {"images": [image, "missing.png"]}})
+
+
+@pytest.mark.parametrize("kind", ["bar", "line"])
+def test_native_chart_has_inline_data_and_no_external_link(tmp_path, kind):
+    from docx.opc.constants import CONTENT_TYPE as CT
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import qn
+
+    chart = {"caption": "Опыт", "kind": kind, "categories": ["A & B", 2],
+             "series": [{"name": "Высота", "values": [1.5, 2]}]}
+    doc = make_report(tmp_path, {"chart": chart}, {"chart": chart})
+    assert doc.paragraphs[-1].text == "Рисунок 2 — Опыт"
+    parts = [p for p in doc.part.package.parts if p.content_type == CT.DML_CHART]
+    assert len(parts) == 2
+    assert len(doc.inline_shapes) == 2
+    root = parse_xml(parts[0].blob)
+    assert root.find(".//" + qn(f"c:{kind}Chart")) is not None
+    assert list(root.itertext(qn("c:v"))) == ["Высота", "A & B", "2", "1.5", "2"]
+    assert not parts[0].rels
+    with pytest.raises(ValueError, match="values"):
+        make_report(tmp_path, {"chart": chart | {"categories": [1]}})
