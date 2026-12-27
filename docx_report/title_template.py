@@ -15,7 +15,7 @@ _NATIVE = Path(__file__).with_name("assets") / "cover.docx"
 _DOTX_TYPE = b"application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml"
 
 
-def _read(path):
+def read_cover(path: Path):
     if path.suffix.lower() not in (".docx", ".dotx"):
         raise ValueError("Шаблон титула должен иметь расширение DOCX или DOTX")
     try:
@@ -128,7 +128,7 @@ def open_cover(path: Path):
     """Open a native template or extend a single-section DOCX/DOTX title sheet."""
     from .covers import _REPORT_STYLES
 
-    doc = _read(path)
+    doc = read_cover(path)
     if len(doc.sections) == 2:
         if not set(_REPORT_STYLES).issubset({s.name_val for s in doc.styles.element.style_lst}):
             raise ValueError("Для обычного титульного листа нужен один раздел")

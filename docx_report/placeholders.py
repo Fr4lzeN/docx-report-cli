@@ -1,13 +1,15 @@
 """Replace literal cover markers without rebuilding runs or touching field codes."""
 import re
 from collections import defaultdict
+from pathlib import Path
 
 from docx.document import Document
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from .covers import field_name, field_value
+from .covers import PROFILE_FIELDS, REPORT_FIELDS, field_name, field_value
+from .title_template import open_cover, read_cover
 
 
 _SLOT = re.compile(r"\[%s\]|%s")
@@ -132,11 +134,8 @@ def _write(node, text):
                 node.set(qn("xml:space"), "preserve")
 
 
-def fill_cover(doc: Document, values: dict, patterns: dict | None = None) -> None:
-    """Resolve all matches on the original text so inserted values are never reparsed."""
-    if patterns is None:
-        patterns = {}
-    rules, missing = _rules(values, patterns)
+def _plan(doc, rules, missing):
+    """Resolve every match on the original template before modifying any nodes."""
     edits = defaultdict(list)
     unresolved = set()
     seen_anonymous = set()
@@ -179,8 +178,42 @@ def fill_cover(doc: Document, values: dict, patterns: dict | None = None) -> Non
                         "Проверьте covers и fields")
     if problems:
         raise ValueError(". ".join(problems))
-    for node, changes in edits.items():
+    return edits
+
+
+def fill_cover(doc: Document, values: dict, patterns: dict | None = None) -> None:
+    """Replace only original matches, never reparse inserted values."""
+    rules, missing = _rules(values, {} if patterns is None else patterns)
+    for node, changes in _plan(doc, rules, missing).items():
         text = node.text
         for start, end, value in reversed(changes):
             text = text[:start] + value + text[end:]
         _write(node, text)
+
+
+def validate_cover(path: Path, patterns: dict | None = None) -> None:
+    """Check configured bindings without requiring the final report data."""
+    values = dict.fromkeys(sorted(PROFILE_FIELDS | REPORT_FIELDS))
+    rules, missing = _rules(values, {} if patterns is None else patterns, validation=True)
+    _plan(open_cover(path), rules, missing)
+
+
+def inspect_cover(path: Path) -> dict:
+    """Report text in the same segments as the matcher, including cells and headers."""
+    doc = read_cover(path)
+    paragraphs = ["".join(node.text for node in group) for group in _groups(doc)]
+    markers = []
+    anonymous = defaultdict(list)
+    for index, text in enumerate(paragraphs, 1):
+        for match in _MARKER.finditer(text):
+            marker = match.group()
+            markers.append(marker)
+            if _SLOT.fullmatch(marker):
+                anonymous[marker].append(str(index))
+    ambiguities = [
+        f"Метка {marker} повторяется во фрагментах {', '.join(positions)}. "
+        "Уточните контекст в pattern или дайте полям разные имена"
+        for marker, positions in anonymous.items() if len(positions) > 1
+    ]
+    return dict(paragraphs=paragraphs, markers=markers, ambiguities=ambiguities,
+                sections=len(doc.sections))

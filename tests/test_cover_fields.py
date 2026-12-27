@@ -198,3 +198,38 @@ def test_context_disambiguates_slots_and_named_fields_can_repeat(tmp_path):
 def test_duplicate_binding_diagnosed_without_opening_cover(tmp_path):
     with pytest.raises(ValueError, match="Неоднозначная"):
         setup_cover(tmp_path, "[ФИО]", {"student": "[ФИО]", "teacher": "[ФИО]"})
+
+
+def test_inspect_cover_includes_cells_header_and_ambiguity(tmp_path):
+    from docx_report.placeholders import inspect_cover, validate_cover
+
+    doc = Document()
+    p = doc.add_paragraph("№[")
+    p.add_run("%s]").bold = True
+    table = doc.add_table(rows=2, cols=1)
+    table.cell(0, 0).text = "Автор %s"
+    table.cell(1, 0).text = "Куратор %s"
+    doc.sections[0].header.paragraphs[0].text = "{city} {year}"
+    path = tmp_path / "title.docx"
+    doc.save(path)
+    original = path.read_bytes()
+    info = inspect_cover(path)
+    assert info["sections"] == 1
+    assert info["paragraphs"] == ["№[%s]", "Автор %s", "Куратор %s", "{city} {year}"]
+    assert info["markers"] == ["[%s]", "%s", "%s", "{city}", "{year}"]
+    assert len(info["ambiguities"]) == 1
+    assert "2, 3" in info["ambiguities"][0]
+    validate_cover(path, {"number": "№[%s]", "student": "Автор %s", "supervisor": "Куратор %s"})
+    with pytest.raises(ValueError, match="Незаполненные"):
+        validate_cover(path)
+    assert path.read_bytes() == original
+
+
+def test_validate_cover_without_report_checks_rules_not_values(tmp_path):
+    from docx_report.placeholders import validate_cover
+
+    setup_cover(tmp_path, "{title} {course}", {})
+    path = tmp_path / "title.docx"
+    validate_cover(path, {"course": {"required": True}})
+    with pytest.raises(ValueError, match="course"):
+        validate_cover(path, {"course": "wrong"})
