@@ -114,3 +114,11 @@ def test_nested_global_options(capsys):
     assert json.loads(capsys.readouterr().out)["templates"]["styles"].endswith("department.dotx")
     assert main(["config", "show", "--json"]) == 2
     assert "--profile" in json.loads(capsys.readouterr().err)["error"]
+
+
+def test_import_exposes_uncertainties(capsys, tmp_path):
+    output = tmp_path / "imported.yaml"
+    result = invoke(capsys, "config", "import", "--sample", EXAMPLES / "title.docx",
+                    "--styles", EXAMPLES / "department.dotx", "--profile", "demo", "-o", output)
+    assert result["ambiguities"] and "teacher" in result["missing_fields"]
+    assert "demo" in output.read_text(encoding="utf-8")

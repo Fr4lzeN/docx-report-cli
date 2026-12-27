@@ -28,6 +28,12 @@ def write_config(data, path, schema=None):
 def register(commands):
     config = commands.add_parser("config", help="создать и проверить конфигурацию")
     actions = config.add_subparsers(dest="operation", required=True)
+    draft = actions.add_parser("import", help="получить черновик настроек из образца DOCX")
+    draft.add_argument("--sample", required=True, type=Path)
+    draft.add_argument("--cover", type=Path)
+    draft.add_argument("--styles", type=Path)
+    draft.add_argument("--profile", default="lab")
+    draft.add_argument("-o", "--output", required=True, type=Path)
     migrate = actions.add_parser("migrate", help="обновить копию старой конфигурации")
     migrate.add_argument("path", type=Path)
     migrate.add_argument("-o", "--output", required=True, type=Path)
@@ -42,6 +48,9 @@ def register(commands):
 
 
 def execute(args):
+    if args.operation == "import":
+        from .import_config import import_config
+        return import_config(args.sample, args.styles, args.cover, args.output, args.profile)
     if args.operation == "migrate":
         return migrate_config(args.path, args.output)
     if args.operation == "validate":
