@@ -2,6 +2,7 @@
 import math
 import re
 
+from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Cm, Pt, RGBColor
 
@@ -60,19 +61,36 @@ def _set_option(style, key, value):
         raise ValueError(f"Неизвестный параметр {key}")
 
 
-def apply_overrides(doc, overrides):
+def role_style(role):
+    return STYLE_NAMES.get(role, "Report role " + role)
+
+
+def declare_roles(doc, overrides):
     if not isinstance(overrides, dict):
         raise ValueError("styles.overrides должен содержать словарь ролей")
+    roles = STYLE_NAMES.copy()
+    for role, options in overrides.items():
+        if not isinstance(options, dict) or not re.fullmatch(r"[^\W\d][\w-]{0,80}", role):
+            raise ValueError(f"Укажите роль и параметры в styles.overrides.{role}")
+        if role not in STYLE_NAMES:
+            name = role_style(role)
+            if name in doc.styles:
+                raise ValueError(f"В документе уже есть стиль «{name}» для роли {role}")
+            custom = doc.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
+            custom.base_style = doc.styles[STYLE_NAMES["p"]]
+            roles[role] = name
+    return roles
+
+
+def apply_overrides(doc, overrides, roles):
     linked = {}
     for role, options in overrides.items():
-        if role not in STYLE_NAMES or not isinstance(options, dict):
-            raise ValueError(f"Укажите роль и параметры в styles.overrides.{role}")
-        style = doc.styles[STYLE_NAMES[role]]
+        style = doc.styles[roles[role]]
         for key, value in options.items():
             if key == "based_on":
-                if not isinstance(value, str) or value not in STYLE_NAMES:
+                if not isinstance(value, str) or value not in roles:
                     raise ValueError(f"Неизвестная роль {value!r} в styles.overrides.{role}.based_on")
-                parent = doc.styles[STYLE_NAMES[value]]
+                parent = doc.styles[roles[value]]
                 if parent.type != style.type:
                     raise ValueError(f"Разные типы у ролей {role} и {value} в based_on")
                 style.base_style = parent

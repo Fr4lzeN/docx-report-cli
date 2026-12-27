@@ -97,3 +97,23 @@ def test_native_style_inheritance(tmp_path):
 def test_invalid_or_cyclic_parent(tmp_path, role, base):
     with pytest.raises(ValueError, match="based_on"):
         build(tmp_path, styles={"overrides": {role: {"based_on": base}}})
+
+
+def test_custom_role_by_name_with_foreign_style(tmp_path):
+    (tmp_path / "cfg.yaml").write_text(json.dumps({"styles": {
+        "source": str(EXAMPLES / "department.dotx"), "map": {"note": "Текст курсовой"},
+        "overrides": {"note": {"italic": True, "based_on": "base"}, "base": {"bold": False}},
+    }}), encoding="utf-8")
+    file = tmp_path / "job.yaml"
+    file.write_text("profile: navigation\nnumber: 1\ntitle: T\nblocks:\n"
+                    "- h1: Test\n- p: {style: note, text: Important}\n", encoding="utf-8")
+    settings = Settings(tmp_path / "cfg.yaml")
+    job = load_spec(file, settings.profiles)
+    with pytest.raises(ValueError, match="note"):
+        compose(job, tmp_path, **Settings("-").templates("navigation"))
+    doc, _ = compose(job, tmp_path, **settings.templates("navigation"))
+    style = doc.paragraphs[-1].style
+    assert style.name == "Report role note"
+    assert style.font.italic and style.font.size.pt == 13
+    assert style.base_style.name == "Report role base"
+    assert not style.base_style.base_style.font.italic

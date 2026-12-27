@@ -111,7 +111,8 @@ def _clear_format(style, root):
         _copy_format(style, default)
 
 
-def apply_map(doc: Document, styles: Path, mapping: dict[str, str], *, mode="merge") -> None:
+def apply_map(doc: Document, styles: Path, mapping: dict[str, str], *, mode="merge",
+              roles=STYLE_NAMES) -> None:
     """Overlay explicitly selected styles, resolving names before package-local IDs."""
     if mode not in ("merge", "replace"):
         raise ValueError("styles.mode должен быть merge или replace")
@@ -139,8 +140,8 @@ def apply_map(doc: Document, styles: Path, mapping: dict[str, str], *, mode="mer
     targets = {s.name_val: s for s in doc.styles.element.style_lst}
     changes = []
     for key, value in mapping.items():
-        if key not in STYLE_NAMES:
-            raise ValueError(f"Неизвестная роль стиля {key!r}. Доступны {', '.join(STYLE_NAMES)}")
+        if key not in roles:
+            raise ValueError(f"Неизвестная роль стиля {key!r}. Доступны {', '.join(roles)}")
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"Укажите имя стиля для {key}")
         name = value.strip()
@@ -150,9 +151,9 @@ def apply_map(doc: Document, styles: Path, mapping: dict[str, str], *, mode="mer
         source = matches[0] if matches else by_id.get(name)
         if source is None:
             raise ValueError(f"Не найден стиль «{name}» для {key} в {styles}")
-        target = targets.get(STYLE_NAMES[key])
+        target = targets.get(roles[key])
         if target is None:
-            raise ValueError(f"В шаблоне отчёта отсутствует стиль «{STYLE_NAMES[key]}»")
+            raise ValueError(f"В шаблоне отчёта отсутствует стиль «{roles[key]}»")
         replacement = deepcopy(target)
         if mode == "replace":
             _clear_format(replacement, root)

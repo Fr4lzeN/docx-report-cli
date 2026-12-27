@@ -14,6 +14,8 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Emu, Pt, Twips
 
+from .style_options import role_style
+
 
 REFERENCE = re.compile(r"\{\{([a-zA-Z][a-zA-Z0-9_-]*)\}\}")
 _HEADINGS = {"h1": 0, "h2": 1, "h3": 2, "conclusion": 0}
@@ -74,8 +76,11 @@ def _heading(doc, block, target):
         p.add_run(block["text"])
 
 
-def _paragraph(doc, text, by_id):
-    p = doc.add_paragraph(style="3_обычный")
+def _paragraph(doc, text, by_id, role="p"):
+    name = role_style(role)
+    if role == "table" or name not in doc.styles:
+        raise ValueError(f"Неизвестная роль абзаца {role!r}. Объявите её в styles.overrides")
+    p = doc.add_paragraph(style=name)
     pos = 0
     for match in REFERENCE.finditer(text):
         if match.start() > pos:
@@ -225,7 +230,7 @@ def render_blocks(doc: Document, blocks: list[dict], base: Path) -> None:
         if kind in _HEADINGS:
             _heading(doc, block, targets[i])
         elif kind == "p":
-            p = _paragraph(doc, block["text"], by_id)
+            p = _paragraph(doc, block["text"], by_id, block.get("style", "p"))
             if i + 1 < len(blocks) and blocks[i + 1]["type"] == "equation":
                 p.paragraph_format.keep_with_next = True
         elif kind == "equation":

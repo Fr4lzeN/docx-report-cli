@@ -26,7 +26,7 @@ class Loader(yaml.SafeLoader):
 
 
 _BLOCKS = {
-    "h1": {"text"}, "h2": {"text"}, "h3": {"text"}, "p": {"text"},
+    "h1": {"text"}, "h2": {"text"}, "h3": {"text"}, "p": {"text", "style"},
     "conclusion": {"text"}, "equation": {"text", "id"},
     "table": {"caption", "headers", "rows", "id", "mention"},
     "figure": {"caption", "path", "width_cm", "id", "mention"},
@@ -65,6 +65,8 @@ def _block(entry, base):
         raise ValueError("Для mention задайте true или false")
     field = "caption" if kind in {"figure", "table"} else "text"
     data[field] = text(data.get(field), field)
+    if "style" in data:
+        data["style"] = text(data["style"], "style")
     if kind != "p" and ("{{" in data[field] or "}}" in data[field]):
         raise ValueError("Поместите ссылку в текстовый абзац")
     if kind == "figure":
