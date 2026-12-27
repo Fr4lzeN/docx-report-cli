@@ -33,6 +33,15 @@ def _path(base, text):
     return base / Path(text).expanduser()
 
 
+def resource_path(source: Path, output: Path) -> str:
+    """Prefer portable paths, falling back to absolute names across Windows drives."""
+    source = source.absolute()
+    try:
+        return Path(os.path.relpath(source, output.parent.absolute())).as_posix()
+    except ValueError:
+        return str(source)
+
+
 def _config_path(explicit):
     chosen = explicit or os.environ.get("DOCX_REPORT_CONFIG")
     if chosen:

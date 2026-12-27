@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import yaml
 
-from .config import Settings
+from .config import Settings, resource_path
 
 
 def write_config(data, path, schema=None):
@@ -74,14 +74,13 @@ def execute(args):
 
 
 def migrate_config(source, output):
-    import os
+    source = source.expanduser()
     data = Settings(source).data
     data["version"] = 1
 
     def rebase(container, key):
         if key in container and not Path(container[key]).expanduser().is_absolute():
-            container[key] = Path(os.path.relpath(
-                source.parent / container[key], output.parent)).as_posix()
+            container[key] = resource_path(source.parent / container[key], output)
 
     rebase(data, "registry")
     for group, key in [("themes", "file"), ("covers", "file")]:

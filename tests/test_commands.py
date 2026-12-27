@@ -67,6 +67,19 @@ def test_migration(capsys, tmp_path):
     assert main(["--config", str(target), "check", str(EXAMPLES / "integrator.yaml")]) == 0
 
 
+def test_migration_across_drives_preserves_resource_paths(capsys, tmp_path):
+    from unittest.mock import patch
+
+    target = tmp_path / "new/config.json"
+    # Windows cannot express a path from the temporary directory on C: to a D: checkout.
+    with patch("os.path.relpath", side_effect=ValueError("paths on different drives")):
+        invoke(capsys, "config", "migrate", EXAMPLES / "university.yaml", "-o", target)
+    data = json.loads(target.read_text(encoding="utf-8"))
+    assert Path(data["themes"]["department"]["file"]) == EXAMPLES / "department.dotx"
+    assert Path(data["covers"]["practical"]["file"]) == EXAMPLES / "title.docx"
+    assert main(["--config", str(target), "check", str(EXAMPLES / "integrator.yaml")]) == 0
+
+
 def test_cover_inspection(capsys):
     result = invoke(capsys, "inspect", "cover", EXAMPLES / "title.docx")
     assert "{title}" in result["markers"]

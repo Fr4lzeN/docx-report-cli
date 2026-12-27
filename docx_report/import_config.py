@@ -1,19 +1,12 @@
 """Draft a portable configuration from a document, without copying its author's data."""
-import os
 import re
 from pathlib import Path
 
+from .config import resource_path
 from .covers import PROFILE_FIELDS, REPORT_FIELDS, field_name
 from .inspect_word import inspect_document, inspect_styles
 from .mapping import STYLE_NAMES
 from .placeholders import _MARKER, inspect_cover
-
-
-def _relative(source, output):
-    try:
-        return Path(os.path.relpath(source.absolute(), output.parent.absolute())).as_posix()
-    except ValueError:  # Different Windows drive letters are not relative to each other.
-        return str(source.absolute())
 
 
 def _match_style(role, name, observed, available, warnings):
@@ -61,7 +54,7 @@ def _styles(info, source, output, warnings):
         # pagination inherited by the TOC title and the table's implicit font size.
         native = set(STYLE_NAMES.values()) <= {s["name"] for s in available}
         mode = "merge" if native and all(STYLE_NAMES[k] == v for k, v in mapping.items()) else "replace"
-        options.update(source=_relative(source, output), mode=mode, map=mapping)
+        options.update(source=resource_path(source, output), mode=mode, map=mapping)
     if overrides:
         options["overrides"] = overrides
     return options
@@ -139,7 +132,7 @@ def import_config(sample: Path, styles: Path | None, cover: Path | None, output:
     values = {}
     if cover:
         rules = _bindings(cover, warnings)
-        draft["covers"] = {"imported": {"file": _relative(cover, output), "fields": rules}}
+        draft["covers"] = {"imported": {"file": resource_path(cover, output), "fields": rules}}
         values["cover"] = "imported"
         required = sorted(set(rules) - REPORT_FIELDS)
         warnings.append("Сверьте реквизиты титула и замените старые значения через find и replace")
