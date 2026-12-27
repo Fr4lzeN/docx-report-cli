@@ -26,6 +26,7 @@ class Loader(yaml.SafeLoader):
 
 
 _BLOCKS = {
+    "heading": {"level", "text"},
     "h1": {"text"}, "h2": {"text"}, "h3": {"text"}, "p": {"text", "style"},
     "conclusion": {"text"}, "equation": {"text", "id"},
     "table": {"caption", "headers", "rows", "id", "mention"},
@@ -57,6 +58,11 @@ def _block(entry, base):
     extra = set(data) - _BLOCKS[kind]
     if extra:
         raise ValueError(f"Лишние поля у {kind} — {', '.join(sorted(extra))}")
+    if kind == "heading":
+        level = data.pop("level", None)
+        if type(level) is not int or not 1 <= level <= 9:
+            raise ValueError("Для heading укажите целое число level от 1 до 9")
+        kind = f"h{level}"
     if "id" in data and not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", text(data["id"], "id")):
         raise ValueError("В id допустимы латинские буквы, цифры, дефис и подчёркивание")
     if "id" in data:
@@ -170,7 +176,7 @@ def load_spec(path: Path, profiles: dict) -> dict:
             blocks.append(block)
         except ValueError as exc:
             raise ValueError(f"Блок {i}. {exc}") from exc
-    if blocks[-1]["type"] in {"h1", "h2", "h3", "conclusion"}:
+    if blocks[-1]["type"].startswith("h") or blocks[-1]["type"] == "conclusion":
         raise ValueError("Последний раздел пуст")
     if refs - ids:
         raise ValueError(f"Нет блоков для ссылок {', '.join(sorted(refs - ids))}")

@@ -8,6 +8,7 @@ from math import sqrt
 from pathlib import Path
 
 from docx.document import Document
+from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
@@ -20,7 +21,10 @@ from .captions import caption_formats
 
 
 REFERENCE = re.compile(r"\{\{([a-zA-Z][a-zA-Z0-9_-]*)\}\}")
-_HEADINGS = {"h1": 0, "h2": 1, "h3": 2, "conclusion": 0}
+_HEADINGS = {f"h{n}": n - 1 for n in range(1, 10)} | {"conclusion": 0}
+HEADING_STYLES = ("Заголовок 1", "Заголовок 2", "Заголовок 3+") + tuple(
+    f"Уровень {n}" for n in range(4, 10)
+)
 _SEQUENCES = {"figure": "Figure", "table": "Table", "equation": "Formula"}
 
 
@@ -69,12 +73,35 @@ def _field(p, instruction, number):
     p.add_run()._r.append(_w("fldChar", fldCharType="end"))
 
 
+def _extend_heading(doc, level):
+    """Extend the template's three-level list only for documents that need it."""
+    styles = doc.styles
+    name = HEADING_STYLES[level]
+    if name not in styles:
+        style = styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
+        style.base_style = styles[HEADING_STYLES[2]]
+    root = doc.part.numbering_part.element
+    num_id = styles[HEADING_STYLES[0]].element.pPr.numPr.numId.val
+    abstract_id = root.num_having_numId(num_id).abstractNumId.val
+    definition, = root.xpath(f'w:abstractNum[@w:abstractNumId="{abstract_id}"]')
+    if any(n.get(qn("w:ilvl")) == str(level) for n in definition.findall(qn("w:lvl"))):
+        return
+    item = _w("lvl", ilvl=level)
+    pattern = "".join(f"%{i}." for i in range(1, level + 2))
+    for tag, value in (("start", 1), ("numFmt", "decimal"), ("suff", "space"),
+                       ("lvlText", pattern), ("lvlJc", "left")):
+        item.append(_w(tag, val=value))
+    definition.append(item)
+
+
 def _heading(doc, block, target, flow=None):
     kind = block["type"]
     level = _HEADINGS[kind]
     if flow == "section":
         add_section(doc, {})
-    p = doc.add_paragraph(style=("Заголовок 1", "Заголовок 2", "Заголовок 3+")[level])
+    if level >= 3:
+        _extend_heading(doc, level)
+    p = doc.add_paragraph(style=HEADING_STYLES[level])
     if flow:
         p.paragraph_format.page_break_before = flow == "page"
     p.paragraph_format.keep_together = True
