@@ -57,3 +57,16 @@ def test_code_keeps_whitespace_and_literal_markers(tmp_path):
     assert p.runs[-1].font.name == "Courier New"
     with pytest.raises(ValueError, match="text"):
         make_report(tmp_path, {"code": "   "})
+
+
+def test_latex_is_editable_omml_with_a_reference(tmp_path):
+    formula = {"equation": {"id": "fraction", "latex": r"\frac{1}{\sqrt{x^2+y^2}}"}}
+    doc = make_report(tmp_path, "См. ({{fraction}}).", formula)
+    assert doc.element.xpath(".//m:oMath//m:f/m:den//m:rad//m:sSup")
+    assert doc.tables[-1].cell(0, 2).text == "(1)"
+    assert doc.paragraphs[-1].text == "См. (1)."
+    for latex in (r"\frac{", r"\misspelled{x}"):
+        with pytest.raises(ValueError, match="LaTeX"):
+            make_report(tmp_path, {"equation": {"latex": latex}})
+    with pytest.raises(ValueError, match="text или latex"):
+        make_report(tmp_path, {"equation": {"latex": "x", "text": "x"}})

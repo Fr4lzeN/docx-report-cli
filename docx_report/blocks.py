@@ -11,8 +11,8 @@ from docx.document import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import nsdecls, qn
 from docx.shared import Cm, Emu, Pt, Twips
 
 from .style_options import role_style
@@ -253,7 +253,40 @@ def _table(doc, block, target):
         _caption(doc, block, target)
 
 
-def _equation(doc, text, target, previous):
+def _latex_equation(latex):
+    from latex2mathml.converter import convert as to_mathml
+    from mathml2omml import convert as to_omml
+
+    try:
+        markup = to_omml(to_mathml(latex))
+        # mathml2omml emits a fragment whose prefixes are declared by Word.
+        equation = parse_xml(f'<root {nsdecls("m", "w")}>{markup}</root>')[0]
+    except Exception as exc:
+        # The converters raise independent Exception subclasses for syntax errors.
+        raise ValueError(f"Не удалось преобразовать LaTeX «{latex[:60]}» ({type(exc).__name__})") from exc
+    for token in equation.itertext(qn("m:t")):
+        if re.fullmatch(r"\\[a-zA-Z]+", token):
+            raise ValueError(f"Неизвестная команда LaTeX {token}")
+    return equation
+
+
+def _linear_equation(text):
+    equation = OxmlElement("m:oMath")
+    run = OxmlElement("m:r")
+    props = OxmlElement("m:rPr")
+    props.append(OxmlElement("m:sty", {qn("m:val"): "p"}))
+    run.append(props)
+    font = _w("rPr")
+    font.append(_w("rFonts", ascii="Cambria Math", hAnsi="Cambria Math"))
+    run.append(font)
+    content = OxmlElement("m:t", {qn("xml:space"): "preserve"})
+    content.text = text
+    run.append(content)
+    equation.append(run)
+    return equation
+
+
+def _equation(doc, block, target, previous):
     if previous == "table":
         # Word can merge adjacent tables, carrying grid lines over to the equation.
         spacer = doc.add_paragraph().paragraph_format
@@ -273,19 +306,7 @@ def _equation(doc, text, target, previous):
     middle = row.cells[1].paragraphs[0]
     middle.alignment = WD_ALIGN_PARAGRAPH.CENTER
     math = OxmlElement("m:oMathPara")
-    equation = OxmlElement("m:oMath")
-    run = OxmlElement("m:r")
-    props = OxmlElement("m:rPr")
-    props.append(OxmlElement("m:sty", {qn("m:val"): "p"}))
-    run.append(props)
-    font = _w("rPr")
-    font.append(_w("rFonts", ascii="Cambria Math", hAnsi="Cambria Math"))
-    run.append(font)
-    content = OxmlElement("m:t", {qn("xml:space"): "preserve"})
-    content.text = text
-    run.append(content)
-    equation.append(run)
-    math.append(equation)
+    math.append(_latex_equation(block["latex"]) if "latex" in block else _linear_equation(block["text"]))
     middle._p.append(math)
 
     number = row.cells[2].paragraphs[0]
@@ -353,7 +374,7 @@ def render_blocks(doc: Document, blocks: list[dict], base: Path, *,
                 p.paragraph_format.keep_with_next = True
         elif kind == "equation":
             previous = blocks[i - 1]["type"] if i else None
-            _equation(doc, block["text"], targets[i], previous)
+            _equation(doc, block, targets[i], previous)
         elif kind in ("figure", "table"):
             if block.get("mention", True) and block.get("id") not in mentioned:
                 _mention(doc, kind, targets[i])

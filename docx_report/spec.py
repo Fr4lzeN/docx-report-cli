@@ -30,7 +30,7 @@ _BLOCKS = {
     "list": {"items", "ordered", "start"},
     "heading": {"level", "text"},
     "h1": {"text"}, "h2": {"text"}, "h3": {"text"}, "p": {"text", "style"},
-    "conclusion": {"text"}, "equation": {"text", "id"},
+    "conclusion": {"text"}, "equation": {"text", "latex", "id"},
     "table": {"caption", "headers", "rows", "id", "mention"},
     "figure": {"caption", "path", "width_cm", "id", "mention"},
 }
@@ -71,6 +71,11 @@ def _block(entry, base):
         data["id"] = data["id"].strip()
     if not isinstance(data.get("mention", True), bool):
         raise ValueError("Для mention задайте true или false")
+    if kind == "equation" and "latex" in data:
+        if "text" in data:
+            raise ValueError("Для equation выберите одно поле text или latex")
+        data["latex"] = text(data["latex"], "latex")
+        return {"type": kind, **data}
     if kind == "code":
         source = data.get("text")
         # Validate controls like text(), but keep indentation and final newlines.
